@@ -1,6 +1,8 @@
+import { normalizePhone } from "@sms/shared";
 import { sleep, mulberry32 } from "./util";
 import { seed } from "./seed";
 import type {
+  Contact,
   ConversationStatus,
   FollowUp,
   Invite,
@@ -8,10 +10,14 @@ import type {
   Message,
   Note,
   Role,
+  Segment,
+  SegmentConditions,
 } from "@sms/shared";
 import {
   ApiError,
   type ApiClient,
+  type ImportProgress,
+  type ImportSummary,
   type IncomingEvent,
   type ListContactsParams,
   type ListConversationsParams,
@@ -579,6 +585,209 @@ export class MockApiClient implements ApiClient {
     return structuredClone(seed.channels);
   }
 
+  // ---------- contacts, lists & segments ----------
+
+  private lists = seed.lists.map((l) => ({ ...l }));
+  private segments = seed.segments.map((s) => ({ ...s, filters: { ...s.filters } }));
+
+  /** Message-time index for "last messaged"/"replied" conditions. */
+  private messageIndex = (() => {
+    const lastOutbound = new Map<string, number>();
+    const lastInbound = new Map<string, number>();
+    for (const m of seed.messages) {
+      if (!m.to) continue;
+      const t = new Date(m.createdAt).getTime();
+      if (m.direction === "OUTBOUND") {
+        lastOutbound.set(m.to, Math.max(lastOutbound.get(m.to) ?? 0, t));
+      } else {
+        lastInbound.set(m.to, Math.max(lastInbound.get(m.to) ?? 0, t));
+      }
+    }
+    return { lastOutbound, lastInbound };
+  })();
+
+  private matchesSegment(contact: Contact, f: SegmentConditions): boolean {
+    if (f.listId && !contact.listIds.includes(f.listId)) return false;
+    if (f.tag && !contact.tags.includes(f.tag)) return false;
+    if (f.customFieldKey) {
+      const value = contact.customFields[f.customFieldKey] ?? "";
+      if (value !== (f.customFieldValue ?? "")) return false;
+    }
+    const now = Date.now();
+    if (f.notMessagedInDays) {
+      const last = this.messageIndex.lastOutbound.get(contact.phone) ?? 0;
+      if (now - last < f.notMessagedInDays * 86_400_000) return false;
+    }
+    if (f.replied === "EVER" && !this.messageIndex.lastInbound.has(contact.phone)) return false;
+    if (f.replied === "NEVER" && this.messageIndex.lastInbound.has(contact.phone)) return false;
+    return true;
+  }
+
+  async listLists() {
+    await this.tick();
+    return structuredClone(
+      this.lists.map((l) => ({
+        ...l,
+        contactCount: seed.contacts.filter((c) => c.listIds.includes(l.id)).length,
+      })),
+    );
+  }
+
+  async createList(name: string) {
+    await this.tick();
+    if (!name.trim()) throw new ApiError(400, "List name is required.");
+    const list = {
+      id: `l-${Date.now()}`,
+      name: name.trim(),
+      contactCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+    this.lists.push(list);
+    return structuredClone(list);
+  }
+
+  async listSegments() {
+    await this.tick();
+    return structuredClone(
+      this.segments.map((s) => ({
+        ...s,
+        contactCount: seed.contacts.filter((c) => this.matchesSegment(c, s.filters)).length,
+      })),
+    );
+  }
+
+  async saveSegment(name: string, filters: SegmentConditions) {
+    await this.tick();
+    if (!name.trim()) throw new ApiError(400, "Segment name is required.");
+    const segment: Segment = {
+      id: `seg-${Date.now()}`,
+      name: name.trim(),
+      filters,
+      createdAt: new Date().toISOString(),
+    };
+    this.segments.push(segment);
+    return structuredClone(segment);
+  }
+
+  async deleteSegment(id: string) {
+    await this.tick();
+    this.segments = this.segments.filter((s) => s.id !== id);
+  }
+
+  async countSegment(filters: SegmentConditions) {
+    await this.tick();
+    return seed.contacts.filter((c) => this.matchesSegment(c, filters)).length;
+  }
+
+  async updateContact(
+    id: string,
+    patch: {
+      firstName?: string | null;
+      lastName?: string | null;
+      tags?: string[];
+      blocked?: boolean;
+      customFields?: Record<string, string>;
+      consentSource?: NonNullable<Contact["consentSource"]>;
+      consentAt?: string;
+    },
+  ) {
+    await this.tick();
+    const contact = seed.contacts.find((c) => c.id === id);
+    if (!contact) throw new ApiError(404, "Contact not found.");
+    if (patch.firstName !== undefined) contact.firstName = patch.firstName;
+    if (patch.lastName !== undefined) contact.lastName = patch.lastName;
+    if (patch.tags) contact.tags = patch.tags;
+    if (patch.blocked !== undefined) {
+      contact.blocked = patch.blocked;
+      contact.blockedAt = patch.blocked ? new Date().toISOString() : null;
+    }
+    if (patch.customFields) contact.customFields = patch.customFields;
+    if (patch.consentSource) contact.consentSource = patch.consentSource;
+    if (patch.consentAt) contact.consentAt = patch.consentAt;
+    return structuredClone(contact);
+  }
+
+  async addContactsToList(listId: string, contactIds: string[]) {
+    await this.tick();
+    const list = this.lists.find((l) => l.id === listId);
+    if (!list) throw new ApiError(404, "List not found.");
+    let added = 0;
+    for (const id of contactIds) {
+      const contact = seed.contacts.find((c) => c.id === id);
+      if (contact && !contact.listIds.includes(listId)) {
+        contact.listIds.push(listId);
+        added++;
+      }
+    }
+    void added;
+  }
+
+  async importContacts(input: {
+    listId?: string | null;
+    rows: Array<{ name?: string; phone: string; custom?: Record<string, string> }>;
+    onProgress?: (p: ImportProgress) => void;
+  }): Promise<ImportSummary> {
+    await this.tick();
+    const total = input.rows.length;
+    const progress = { processed: 0, total, added: 0, duplicates: 0, invalid: 0, optedOut: 0 };
+    const list = input.listId ? this.lists.find((l) => l.id === input.listId) : null;
+
+    // Background-job simulation: process in chunks, reporting progress.
+    const CHUNK = 50;
+    return new Promise<ImportSummary>((resolve) => {
+      let i = 0;
+      const step = () => {
+        const end = Math.min(i + CHUNK, total);
+        for (; i < end; i++) {
+          const row = input.rows[i];
+          const e164 = normalizePhone(row.phone);
+          if (!e164) {
+            progress.invalid++;
+          } else {
+            const existing = seed.contacts.find((c) => c.phone === e164);
+            if (existing?.optedOut) {
+              progress.optedOut++;
+            } else if (existing) {
+              progress.duplicates++;
+            } else {
+              const [firstName, ...rest] = (row.name ?? "").split(" ");
+              seed.contacts.push({
+                id: `c-imp-${Date.now()}-${i}`,
+                phone: e164,
+                firstName: firstName || null,
+                lastName: rest.join(" ") || null,
+                customFields: row.custom ?? {},
+                tags: [],
+                blocked: false,
+                blockedAt: null,
+                optedOut: false,
+                optedOutAt: null,
+                optOutKeyword: null,
+                consentSource: "IMPORT",
+                consentAt: new Date().toISOString(),
+                listIds: list ? [list.id] : [],
+                createdAt: new Date().toISOString(),
+              });
+              progress.added++;
+            }
+          }
+          progress.processed = i + 1;
+        }
+        input.onProgress?.({ ...progress });
+        if (i < total) {
+          setTimeout(step, 150);
+        } else {
+          resolve({ ...progress, finishedAt: new Date().toISOString() });
+        }
+      };
+      if (total === 0) {
+        resolve({ ...progress, finishedAt: new Date().toISOString() });
+      } else {
+        setTimeout(step, 150);
+      }
+    });
+  }
+
   // ---------- compose & templates ----------
 
   private templates = seed.templates.map((t) => ({ ...t }));
@@ -626,6 +835,7 @@ export class MockApiClient implements ApiClient {
         customFields: {},
         tags: [],
         blocked: false,
+        blockedAt: null,
         optedOut: false,
         optedOutAt: null,
         optOutKeyword: null,

@@ -5,6 +5,7 @@ import type {
   BulkJobRecipient,
   Channel,
   Contact,
+  ContactList,
   Conversation,
   ConversationStatus,
   FollowUp,
@@ -15,6 +16,8 @@ import type {
   Note,
   Paginated,
   Role,
+  Segment,
+  SegmentConditions,
   Template,
   User,
 } from "@sms/shared";
@@ -53,6 +56,20 @@ export interface IncomingEvent {
   conversationId: string;
   contactName?: string;
   body?: string;
+}
+
+/** Background import progress (SPEC: import runs in the background with a summary). */
+export interface ImportProgress {
+  processed: number;
+  total: number;
+  added: number;
+  duplicates: number;
+  invalid: number;
+  optedOut: number;
+}
+
+export interface ImportSummary extends ImportProgress {
+  finishedAt: string;
 }
 
 /**
@@ -111,6 +128,33 @@ export interface ApiClient {
   ): Promise<{ contact: Contact; notes: Note[]; followUps: FollowUp[] } | null>;
 
   listChannels(): Promise<Channel[]>;
+
+  // Contacts, lists & segments (SPEC › Contacts, lists and import).
+  listLists(): Promise<ContactList[]>;
+  createList(name: string): Promise<ContactList>;
+  listSegments(): Promise<Segment[]>;
+  saveSegment(name: string, filters: SegmentConditions): Promise<Segment>;
+  deleteSegment(id: string): Promise<void>;
+  /** How many contacts currently match a saved filter. */
+  countSegment(filters: SegmentConditions): Promise<number>;
+  updateContact(
+    id: string,
+    patch: {
+      firstName?: string | null;
+      lastName?: string | null;
+      tags?: string[];
+      blocked?: boolean;
+      customFields?: Record<string, string>;
+      consentSource?: NonNullable<Contact["consentSource"]>;
+      consentAt?: string;
+    },
+  ): Promise<Contact>;
+  addContactsToList(listId: string, contactIds: string[]): Promise<void>;
+  importContacts(input: {
+    listId?: string | null;
+    rows: Array<{ name?: string; phone: string; custom?: Record<string, string> }>;
+    onProgress?: (p: ImportProgress) => void;
+  }): Promise<ImportSummary>;
 
   // Compose (SPEC › Compose and templates).
   /** Find a contact by exact phone (E.164); null when unknown. */

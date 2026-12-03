@@ -14,6 +14,7 @@ import {
   type Message,
   type MessageStatus,
   type Note,
+  type Segment,
   type Template,
   type User,
 } from "@sms/shared";
@@ -45,6 +46,7 @@ export interface SeedData {
   bulkRecipients: BulkJobRecipient[];
   autoActions: AutoActionRule[];
   internalChat: InternalChatMessage[];
+  segments: Segment[];
   adminStats: (rangeDays: number) => AdminStats;
 }
 
@@ -116,6 +118,7 @@ function buildContacts(lists: ContactList[]): Contact[] {
       customFields: { state: pick(rng, ["FL", "TX", "GA", "OH"]) },
       tags: i % 4 === 0 ? [TAGS[0]] : i % 5 === 0 ? [TAGS[1]] : [],
       blocked: i % 37 === 0,
+      blockedAt: null,
       optedOut,
       optedOutAt,
       optOutKeyword: optedOut ? (i % 30 === 0 ? "UNSUBSCRIBE" : "STOP") : null,
@@ -499,6 +502,14 @@ function buildSeed(): SeedData {
     bulkRecipients,
     autoActions: buildAutoActions(),
     internalChat: buildInternalChat(users),
+    segments: [
+      {
+        id: "seg-1",
+        name: "Dump truck FL not messaged in 7 days",
+        filters: { tag: "dump truck", customFieldKey: "state", customFieldValue: "FL", notMessagedInDays: 7 },
+        createdAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
+      },
+    ],
     adminStats: buildAdminStats(users, channels, conversations, messages, contacts, bulkRecipients),
   };
 }

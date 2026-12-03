@@ -78,6 +78,7 @@ export interface Contact {
   tags: string[];
   /** Our choice; reversible. */
   blocked: boolean;
+  blockedAt: string | null;
   /** Replied STOP; can never be messaged in bulk. */
   optedOut: boolean;
   optedOutAt: string | null;
@@ -95,11 +96,22 @@ export interface ContactList {
   createdAt: string;
 }
 
+/** Saved filter — segments are queries, not static lists. */
+export interface SegmentConditions {
+  listId?: string | null;
+  tag?: string | null;
+  customFieldKey?: string | null;
+  customFieldValue?: string | null;
+  notMessagedInDays?: number | null;
+  replied?: "EVER" | "NEVER" | null;
+}
+
 export interface Segment {
   id: string;
   name: string;
-  /** Saved filter, e.g. { "tag": "dump truck", "state": "FL", "notMessagedInDays": 7 } */
-  filters: Record<string, unknown>;
+  filters: SegmentConditions;
+  /** Set when listing: how many contacts match right now. */
+  contactCount?: number;
   createdAt: string;
 }
 
