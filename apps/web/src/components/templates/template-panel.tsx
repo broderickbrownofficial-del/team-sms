@@ -6,6 +6,7 @@ import { Plus, Search } from "lucide-react";
 import type { Contact, Template } from "@sms/shared";
 import { resolveTemplate } from "@/lib/template";
 import { getApiClient } from "@/lib/api/client";
+import { useWorkspace } from "@/components/shell/workspace-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TemplateFormModal } from "./template-form";
@@ -21,6 +22,7 @@ export function TemplatePanel({
   const [templates, setTemplates] = useState<Template[]>([]);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const { workspace } = useWorkspace();
 
   const load = () => {
     getApiClient()
@@ -33,7 +35,7 @@ export function TemplatePanel({
   const vars = {
     first_name: contact?.firstName ?? null,
     customer_name: contact ? `${contact.firstName ?? ""} ${contact.lastName ?? ""}`.trim() : null,
-    business_name: "Team SMS",
+    business_name: workspace?.name ?? "Team SMS",
   };
 
   const shown = templates.filter((t) =>

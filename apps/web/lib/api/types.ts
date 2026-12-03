@@ -3,7 +3,6 @@ import type {
   AutoActionRule,
   BulkJob,
   BulkJobRecipient,
-  Channel,
   Contact,
   ContactList,
   Conversation,
@@ -20,6 +19,7 @@ import type {
   SegmentConditions,
   Template,
   User,
+  Workspace,
 } from "@sms/shared";
 
 /** Error shape every screen can rely on, mock and real alike. */
@@ -35,7 +35,6 @@ export class ApiError extends Error {
 
 export interface ListConversationsParams {
   status?: ConversationStatus;
-  channelId?: string;
   assignedToUserId?: string;
   search?: string;
 }
@@ -127,7 +126,10 @@ export interface ApiClient {
     id: string,
   ): Promise<{ contact: Contact; notes: Note[]; followUps: FollowUp[] } | null>;
 
-  listChannels(): Promise<Channel[]>;
+  // Workspaces (SPEC › Workspaces: one number per account).
+  listWorkspaces(): Promise<Array<Workspace & { unreadCount: number; current?: boolean }>>;
+  /** Switch the active workspace; 403 when not a member. */
+  setWorkspace(id: string): Promise<void>;
 
   // Contacts, lists & segments (SPEC › Contacts, lists and import).
   listLists(): Promise<ContactList[]>;
@@ -160,7 +162,6 @@ export interface ApiClient {
   /** Find a contact by exact phone (E.164); null when unknown. */
   lookupContact(phone: string): Promise<Contact | null>;
   composeSend(input: {
-    channelId: string;
     to: string;
     name?: string;
     body: string;

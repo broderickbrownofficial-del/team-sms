@@ -2,9 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { Check, Search } from "lucide-react";
-import type { Channel, Conversation } from "@sms/shared";
+import type { Conversation } from "@sms/shared";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { Tabs } from "@/components/ui/tabs";
 import { Avatar } from "@/components/ui/avatar";
 import { relative } from "@/lib/time";
@@ -20,15 +19,12 @@ const TABS = [
 
 export interface ConversationListProps {
   conversations: Conversation[];
-  channels: Channel[];
   /** contactId → display name */
   names: Map<string, string>;
   tab: ListTab;
-  channel: string;
   search: string;
   selectedId: string | null;
   onTab: (t: ListTab) => void;
-  onChannel: (c: string) => void;
   onSearch: (s: string) => void;
   onSelect: (id: string) => void;
   onLoadMore: () => void;
@@ -59,12 +55,6 @@ export function ConversationList(p: ConversationListProps) {
             aria-label="Search conversations"
           />
         </div>
-        <Select value={p.channel} onChange={(e) => p.onChannel(e.target.value)} className="h-8 text-[13px]" aria-label="Channel filter">
-          <option value="">All Channels</option>
-          {p.channels.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </Select>
         <Tabs tabs={TABS.map((t) => ({ ...t }))} active={p.tab} onChange={(t) => p.onTab(t as ListTab)} />
       </header>
 
@@ -77,7 +67,6 @@ export function ConversationList(p: ConversationListProps) {
               key={c.id}
               conversation={c}
               name={p.names.get(c.contactId) ?? "Unknown"}
-              channel={p.channels.find((ch) => ch.id === c.channelId)}
               selected={c.id === p.selectedId}
               onSelect={() => p.onSelect(c.id)}
             />
@@ -100,13 +89,11 @@ export function ConversationList(p: ConversationListProps) {
 function Row({
   conversation: c,
   name,
-  channel,
   selected,
   onSelect,
 }: {
   conversation: Conversation;
   name: string;
-  channel?: Channel;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -119,16 +106,8 @@ function Row({
         selected ? "bg-selected-row" : "hover:bg-cloud-grey"
       }`}
     >
-      <span className="relative shrink-0">
+      <span className="shrink-0">
         <Avatar name={name} size="sm" />
-        {channel ? (
-          <span
-            title={channel.name}
-            className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full border border-panel ${
-              channel.type === "TWILIO_NUMBER" ? "bg-blue-strong" : "bg-electric-blue"
-            }`}
-          />
-        ) : null}
       </span>
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-[13px] leading-4 ${unread ? "font-semibold" : ""}`}>

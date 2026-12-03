@@ -10,6 +10,7 @@ const NAV = [
   { href: "/settings/profile", label: "My profile" },
   { href: "/settings/preferences", label: "Preferences" },
   { href: "/settings/notifications", label: "Notifications" },
+  { href: "/settings/number", label: "Number & bulk service" },
   { href: "/settings/team", label: "Team", permission: "team.manage" as const },
   { href: "/settings/api", label: "API" },
   { href: "/settings/webhooks", label: "Webhooks" },

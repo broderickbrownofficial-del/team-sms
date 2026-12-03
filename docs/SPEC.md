@@ -321,3 +321,18 @@ Step-by-step build prompts
 Paste these into your coding agent one at a time, in order. Start the next one only after the previous step's preview works. The app does everything SocioCS does, but with its own name, logo and look; ask the agent for a design direction in Prompt 3.
 
 Before Prompt 0: create an empty private GitHub repository, and export this doc as Markdown (you will save it as docs/SPEC.md).
+
+## Workspaces: one number per account
+
+A Workspace is one business account with exactly ONE sending phone number, named like "877-691-4284 Textla HQ".
+
+- Optional: one bulk Messaging Service per workspace, used ONLY by Bulk messaging.
+- Conversations, contacts, lists, segments, templates, campaigns, follow-ups, notes and internal chat all belong to one workspace. Nothing is shared.
+- Members are added per workspace with a role in that workspace. The Owner sees all workspaces. Admins and Agents see only workspaces they were added to.
+- Top bar: workspace switcher showing name + number + unread count; hidden when the user has only one workspace. Switching reloads everything for that workspace and is remembered.
+- Inbox, Archive and Trash show only the current workspace's conversations (no channel filter).
+- Compose shows "From: <workspace number>" read-only. The Messaging Service never appears in Compose or inbox replies.
+- Contacts, lists, segments, templates, imported sheets and uploaded files belong to the current workspace only. The same phone number in two workspaces is two separate contacts. Search and exports cover the current workspace only.
+- Settings › Number & bulk service (Owner or that workspace's Admin): number, provider, status; "Connect number" form (Twilio / Telnyx / SignalHouse) and optional "Connect bulk service". UI first.
+- Workspace management (creating workspaces, managing members) lives in the separate admin panel (F8b).
+- The mock client enforces access: a member of workspace A gets 403 for workspace B.

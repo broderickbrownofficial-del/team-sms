@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Archive,
-  ChartColumn,
   Inbox,
   MessagesSquare,
   PenSquare,
@@ -51,7 +50,6 @@ export function Sidebar() {
     { href: "/contacts", label: "Contacts", icon: Users },
     { href: "/internal-chat", label: "Internal chat", icon: MessagesSquare },
     { href: "/trash", label: "Trash", icon: Trash2 },
-    { href: "/admin", label: "Admin", icon: ChartColumn, permission: "admin.view" },
   ];
 
   return (

@@ -1,10 +1,8 @@
 import {
   type AdminStats,
-  type AutoActionRule,
   type BulkJob,
   type BulkJobRecipient,
   type BulkRecipientStatus,
-  type Channel,
   type Contact,
   type ContactList,
   type Conversation,
@@ -14,9 +12,13 @@ import {
   type Message,
   type MessageStatus,
   type Note,
+  type RegistrationStatus,
+  type Role,
   type Segment,
   type Template,
   type User,
+  type Workspace,
+  type WorkspaceProvider,
 } from "@sms/shared";
 import { minutesAgo, mulberry32, pick } from "./util";
 
@@ -34,7 +36,13 @@ const ERRORS: Array<{ code: string; message: string }> = [
 
 export interface SeedData {
   users: User[];
-  channels: Channel[];
+  workspaces: Workspace[];
+  /** Per-workspace data, everything scoped. */
+  partitions: Partition[];
+}
+
+export interface Partition {
+  workspace: Workspace;
   lists: ContactList[];
   contacts: Contact[];
   conversations: Conversation[];
@@ -44,83 +52,133 @@ export interface SeedData {
   templates: Template[];
   bulkJobs: BulkJob[];
   bulkRecipients: BulkJobRecipient[];
-  autoActions: AutoActionRule[];
-  internalChat: InternalChatMessage[];
   segments: Segment[];
+  internalChat: InternalChatMessage[];
   adminStats: (rangeDays: number) => AdminStats;
 }
 
 function buildUsers(): User[] {
   const base = [
-    { id: "u-owner", email: "mike@example.com", displayName: "Mike (Owner)", role: "OWNER" as const },
-    { id: "u-admin", email: "sara@example.com", displayName: "Sara Ahmed", role: "ADMIN" as const },
-    { id: "u-agent-1", email: "dan@example.com", displayName: "Dan Kowalski", role: "AGENT" as const },
-    { id: "u-agent-2", email: "priya@example.com", displayName: "Priya Nair", role: "AGENT" as const },
-    { id: "u-agent-3", email: "tom@example.com", displayName: "Tom Becker", role: "AGENT" as const },
+    { id: "u-mike", email: "mike@example.com", displayName: "Mike (Owner)", role: "OWNER" as Role },
+    { id: "u-sara", email: "sara@example.com", displayName: "Sara Ahmed", role: "ADMIN" as Role },
+    { id: "u-dan", email: "dan@example.com", displayName: "Dan Kowalski", role: "AGENT" as Role },
+    { id: "u-priya", email: "priya@example.com", displayName: "Priya Nair", role: "AGENT" as Role },
+    { id: "u-tom", email: "tom@example.com", displayName: "Tom Becker", role: "AGENT" as Role },
   ];
   return base.map((b, i) => ({
     ...b,
     photoUrl: null,
     status: "ACTIVE" as const,
-    signature: b.role === "OWNER" ? "— Mike · Team SMS" : `— ${b.displayName.split(" ")[0]} · Team SMS`,
+    // Global role on the user; per-workspace roles live in memberships.
+    signature: `— ${b.displayName.split(" ")[0]} · Team SMS`,
     lastSignInAt: minutesAgo(mulberry32(7 + i), 60 * (i + 1)).toISOString(),
     createdAt: new Date(Date.now() - (90 - i) * 86_400_000).toISOString(),
   }));
 }
 
-function buildChannels(): Channel[] {
-  return [
-    {
-      id: "ch-tollfree",
-      name: "SMS (with Twilio)",
-      type: "TWILIO_NUMBER",
-      number: "+18887821117",
-      status: "ACTIVE",
-      registrationStatus: "VERIFIED",
-      createdAt: new Date(Date.now() - 120 * 86_400_000).toISOString(),
-    },
-    {
-      id: "ch-mrkting",
-      name: "MR. Official Marketing #2",
-      type: "TWILIO_MESSAGING_SERVICE",
-      number: null,
-      status: "ACTIVE",
-      registrationStatus: "PENDING",
-      createdAt: new Date(Date.now() - 45 * 86_400_000).toISOString(),
-    },
-  ];
-}
+const WS_DEFS = [
+  {
+    id: "ws-hq",
+    name: "Textla HQ",
+    number: "+18776914284",
+    provider: "TWILIO" as WorkspaceProvider,
+    registrationStatus: "VERIFIED" as RegistrationStatus,
+    bulkService: null,
+    contacts: 300,
+    conversations: 40,
+    listNames: ["20 oct", "1 Dec", "Dump truck leads"],
+    templates: 5,
+    campaigns: 3,
+    notes: 25,
+    followUps: 8,
+    chatLines: 10,
+  },
+  {
+    id: "ws-sales",
+    name: "Sales Line",
+    number: "+18556204567",
+    provider: "TWILIO" as WorkspaceProvider,
+    registrationStatus: "PENDING" as RegistrationStatus,
+    bulkService: "MG0a1b2c3d4e5f6a7b",
+    contacts: 60,
+    conversations: 8,
+    listNames: ["Q4 pipeline"],
+    templates: 2,
+    campaigns: 1,
+    notes: 5,
+    followUps: 3,
+    chatLines: 4,
+  },
+  {
+    id: "ws-support",
+    name: "Support Line",
+    number: "+18443219090",
+    provider: "TELNYX" as WorkspaceProvider,
+    registrationStatus: "VERIFIED" as RegistrationStatus,
+    bulkService: null,
+    contacts: 30,
+    conversations: 5,
+    listNames: ["Support VIP"],
+    templates: 1,
+    campaigns: 0,
+    notes: 3,
+    followUps: 2,
+    chatLines: 3,
+  },
+];
 
-function buildLists(): ContactList[] {
-  return [
-    { id: "l-oct", name: "20 oct", contactCount: 120, createdAt: new Date(Date.now() - 44 * 86_400_000).toISOString() },
-    { id: "l-dec", name: "1 Dec", contactCount: 100, createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString() },
-    { id: "l-dump", name: "Dump truck leads", contactCount: 110, createdAt: new Date(Date.now() - 30 * 86_400_000).toISOString() },
-  ];
-}
+const TEMPLATE_BODIES = [
+  { title: "Appointment reminder", body: "Hi {{CUSTOMER_NAME}}, this is {{BUSINESS_NAME}}. Reminder of your appointment on [date] at [time]. Reply HELP for help or STOP to opt out.", folder: "Support" },
+  { title: "Promo blast", body: "{{CUSTOMER_NAME}}, our biggest sale of the year is on — 20% off everything this week only. — {{BUSINESS_NAME}}", folder: "Marketing" },
+  { title: "New service launch", body: "{{CUSTOMER_NAME}}, we just launched [service name] in your area. Want details? Reply YES or call {{BUSINESS_NAME}}.", folder: "Marketing" },
+  { title: "Follow-up nudge", body: "Hi {{CUSTOMER_NAME}}, following up on the quote for the job at [Address]. Any questions? — {{BUSINESS_NAME}}", folder: "Sales" },
+  { title: "Reorder reminder", body: "{{CUSTOMER_NAME}}, you're likely due for a refill. Reply REFILL and we'll sort it out. — {{BUSINESS_NAME}}", folder: "Support" },
+];
 
-function buildContacts(lists: ContactList[]): Contact[] {
-  const rng = mulberry32(42);
+const CAMPAIGN_DEFS = [
+  { name: "October promo", size: 2000, daysAgo: 20 },
+  { name: "Black Friday blast", size: 850, daysAgo: 10 },
+  { name: "Dump truck re-engagement", size: 1500, daysAgo: 3 },
+];
+
+function buildPartition(
+  def: (typeof WS_DEFS)[number],
+  wIdx: number,
+  users: User[],
+): Partition {
+  const ws: Workspace = {
+    id: def.id,
+    name: def.name,
+    number: def.number,
+    provider: def.provider,
+    bulkService: def.bulkService,
+    registrationStatus: def.registrationStatus,
+    status: "ACTIVE",
+  };
+  const w = `w${wIdx}`;
+  const rng = mulberry32(100 + wIdx);
+
+  // Contacts
   const contacts: Contact[] = [];
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < def.contacts; i++) {
     const optedOut = i % 15 === 0;
-    const optedOutAt = optedOut ? minutesAgo(rng, 60 * 24 * (1 + (i % 40))).toISOString() : null;
+    const blocked = i % 37 === 0;
     const listIds: string[] = [];
-    if (i < 120) listIds.push(lists[0].id);
-    if (i >= 200) listIds.push(lists[1].id);
-    if (i % 3 === 0) listIds.push(lists[2].id);
+    if (def.listNames[0] && i < def.contacts * 0.4) listIds.push(`l-${w}-1`);
+    if (def.listNames[1] && i >= def.contacts * 0.66) listIds.push(`l-${w}-2`);
+    if (def.listNames[2] && i % 3 === 0) listIds.push(`l-${w}-3`);
     contacts.push({
-      id: `c-${String(i + 1).padStart(4, "0")}`,
-      // Fictional 555 range: +1 555 555 0100 … +1 555 555 0399
-      phone: `+1555555${String(100 + i).padStart(4, "0")}`,
+      id: `c-${w}-${String(i + 1).padStart(4, "0")}`,
+      workspaceId: def.id,
+      phone: `+1555${555 + wIdx}${String(100 + i).padStart(4, "0")}`,
       firstName: FIRST[i % FIRST.length],
       lastName: LAST[(i * 7) % LAST.length],
       customFields: { state: pick(rng, ["FL", "TX", "GA", "OH"]) },
       tags: i % 4 === 0 ? [TAGS[0]] : i % 5 === 0 ? [TAGS[1]] : [],
-      blocked: i % 37 === 0,
-      blockedAt: null,
+      blocked,
+      blockedAt: blocked ? minutesAgo(rng, 60 * 24 * 5).toISOString() : null,
       optedOut,
-      optedOutAt,
+      optedOutAt: optedOut ? minutesAgo(rng, 60 * 24 * (1 + (i % 40))).toISOString() : null,
       optOutKeyword: optedOut ? (i % 30 === 0 ? "UNSUBSCRIBE" : "STOP") : null,
       consentSource: i % 6 === 0 ? "WEB_FORM" : "IMPORT",
       consentAt: new Date(Date.now() - (60 - (i % 50)) * 86_400_000).toISOString(),
@@ -128,31 +186,36 @@ function buildContacts(lists: ContactList[]): Contact[] {
       createdAt: new Date(Date.now() - (60 - (i % 50)) * 86_400_000).toISOString(),
     });
   }
-  return contacts;
-}
 
-function buildConversationsAndMessages(contacts: Contact[], users: User[]): { conversations: Conversation[]; messages: Message[] } {
-  const rng = mulberry32(99);
+  // Lists
+  const lists: ContactList[] = def.listNames.map((name, i) => ({
+    id: `l-${w}-${i + 1}`,
+    workspaceId: def.id,
+    name,
+    contactCount: contacts.filter((c) => c.listIds.includes(`l-${w}-${i + 1}`)).length,
+    createdAt: new Date(Date.now() - (40 - i * 5) * 86_400_000).toISOString(),
+  }));
+
+  // Conversations + messages
   const conversations: Conversation[] = [];
   const messages: Message[] = [];
   const statuses: ConversationStatus[] = [
-    ...Array(28).fill("INBOX"),
-    ...Array(8).fill("ARCHIVED"),
-    ...Array(4).fill("TRASH"),
+    ...Array(Math.max(1, Math.round(def.conversations * 0.7))).fill("INBOX"),
+    ...Array(Math.max(1, Math.round(def.conversations * 0.2))).fill("ARCHIVED"),
+    ...Array(Math.max(1, Math.round(def.conversations * 0.1))).fill("TRASH"),
   ] as ConversationStatus[];
 
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < def.conversations; i++) {
     const contact = contacts[(i * 7 + 3) % contacts.length];
-    const channel = i % 3 === 0 ? "ch-tollfree" : "ch-mrkting";
+    const convId = `conv-${w}-${String(i + 1).padStart(3, "0")}`;
     const assigned = i % 3 === 0 ? users[1 + (i % 4)].id : i % 3 === 1 ? users[2].id : null;
-    const convId = `conv-${String(i + 1).padStart(3, "0")}`;
     const n = 3 + Math.floor(rng() * 5);
     let lastAt: Date | null = null;
     let lastPreview: string | null = null;
 
     for (let m = 0; m < n; m++) {
       const inbound = m % 2 === 1;
-      const created = minutesAgo(rng, 60 * 24 * (14 - i / 3) * (1 - m / n) + 30);
+      const created = minutesAgo(rng, 60 * 24 * Math.max(1, 14 - i / 3) * (1 - m / n) + 30);
       let status: MessageStatus = inbound ? "RECEIVED" : "DELIVERED";
       let errorCode: string | null = null;
       let errorMessage: string | null = null;
@@ -170,10 +233,10 @@ function buildConversationsAndMessages(contacts: Contact[], users: User[]): { co
       const body = inbound ? pick(rng, INBOUND) : pick(rng, OUTBOUND);
       const sender = inbound ? null : users[1 + (i % 4)];
       messages.push({
-        id: `m-${i + 1}-${m + 1}`,
+        id: `m-${w}-${i + 1}-${m + 1}`,
+        workspaceId: def.id,
         conversationId: convId,
         to: contact.phone,
-        channelId: channel,
         direction: inbound ? "INBOUND" : "OUTBOUND",
         status,
         body,
@@ -193,57 +256,82 @@ function buildConversationsAndMessages(contacts: Contact[], users: User[]): { co
 
     conversations.push({
       id: convId,
+      workspaceId: def.id,
       contactId: contact.id,
-      channelId: channel,
-      status: statuses[i],
+      status: statuses[i % statuses.length],
       assignedToUserId: assigned,
       unreadCount: i % 5 === 0 ? 1 + Math.floor(rng() * 2) : 0,
       lastMessageAt: lastAt?.toISOString() ?? null,
-      archivedAt: statuses[i] === "ARCHIVED" ? minutesAgo(rng, 60 * 24).toISOString() : null,
-      trashedAt: statuses[i] === "TRASH" ? minutesAgo(rng, 60 * 24).toISOString() : null,
       lastMessagePreview: lastPreview,
-      createdAt: minutesAgo(rng, 60 * 24 * (15 - i / 3)).toISOString(),
+      archivedAt: statuses[i % statuses.length] === "ARCHIVED" ? minutesAgo(rng, 60 * 24).toISOString() : null,
+      trashedAt: statuses[i % statuses.length] === "TRASH" ? minutesAgo(rng, 60 * 24).toISOString() : null,
+      createdAt: minutesAgo(rng, 60 * 24 * Math.max(2, 15 - i / 3)).toISOString(),
     });
   }
-  return { conversations, messages };
-}
 
-function buildTemplates(): Template[] {
-  return [
-    { id: "t-1", title: "Appointment reminder", body: "Hi {{CUSTOMER_NAME}}, this is {{BUSINESS_NAME}}. Reminder of your appointment on [date] at [time]. Reply HELP for help or STOP to opt out.", folder: "Support" },
-    { id: "t-2", title: "Promo blast", body: "{{CUSTOMER_NAME}}, our biggest sale of the year is on — 20% off everything this week only. — {{BUSINESS_NAME}}", folder: "Marketing" },
-    { id: "t-3", title: "New service launch", body: "{{CUSTOMER_NAME}}, we just launched [service name] in your area. Want details? Reply YES or call {{BUSINESS_NAME}}.", folder: "Marketing" },
-    { id: "t-4", title: "Follow-up nudge", body: "Hi {{CUSTOMER_NAME}}, following up on the quote for the job at [Address]. Any questions? — {{BUSINESS_NAME}}", folder: "Sales" },
-    { id: "t-5", title: "Reorder reminder", body: "{{CUSTOMER_NAME}}, you're likely due for a refill. Reply REFILL and we'll sort it out. — {{BUSINESS_NAME}}", folder: "Support" },
-  ];
-}
+  // Notes + follow-ups
+  const notes: Note[] = [];
+  for (let i = 0; i < def.notes; i++) {
+    const contact = contacts[(i * 13) % contacts.length];
+    notes.push({
+      id: `n-${w}-${i + 1}`,
+      workspaceId: def.id,
+      contactId: contact.id,
+      authorId: users[1 + (i % 4)].id,
+      authorName: users[1 + (i % 4)].displayName,
+      body: pick(rng, ["Prefers texts to calls.", "Quote sent, waiting on reply.", "VIP — owner handles these.", "Asked to skip promos."]),
+      createdAt: minutesAgo(rng, 60 * 24 * (i + 1)).toISOString(),
+    });
+  }
 
-function buildBulkJobs(contacts: Contact[]): { jobs: BulkJob[]; recipients: BulkJobRecipient[] } {
-  const rng = mulberry32(7);
-  const jobs: BulkJob[] = [];
-  const recipients: BulkJobRecipient[] = [];
-  const defs: Array<{ name: string; size: number; daysAgo: number }> = [
-    { name: "October promo", size: 2000, daysAgo: 20 },
-    { name: "Black Friday blast", size: 850, daysAgo: 10 },
-    { name: "Dump truck re-engagement", size: 1500, daysAgo: 3 },
-  ];
+  const followUps: FollowUp[] = [];
+  for (let i = 0; i < def.followUps; i++) {
+    const contact = contacts[(i * 23 + 5) % contacts.length];
+    followUps.push({
+      id: `f-${w}-${i + 1}`,
+      workspaceId: def.id,
+      contactId: contact.id,
+      conversationId: i < def.followUps / 2 ? conversations[i % conversations.length].id : null,
+      ownerId: users[2 + (i % 3)].id,
+      dueAt: new Date(Date.now() + (i - 2) * 86_400_000).toISOString(),
+      note: pick(rng, ["Call back about the quote", "Check if the crew arrived", "Send the catalog", "Confirm Friday slot"]),
+      tags: i % 2 === 0 ? ["call back"] : ["quote"],
+      status: "PENDING",
+      createdAt: minutesAgo(rng, 60 * 24 * (i + 2)).toISOString(),
+    });
+  }
 
-  defs.forEach((def, j) => {
-    const jobId = `job-${j + 1}`;
-    const startedAt = new Date(Date.now() - def.daysAgo * 86_400_000);
+  // Templates
+  const templates: Template[] = TEMPLATE_BODIES.slice(0, def.templates).map((t, i) => ({
+    id: `t-${w}-${i + 1}`,
+    workspaceId: def.id,
+    title: t.title,
+    body: t.body,
+    folder: t.folder,
+  }));
+
+  // Bulk campaigns
+  const bulkJobs: BulkJob[] = [];
+  const bulkRecipients: BulkJobRecipient[] = [];
+  for (let j = 0; j < def.campaigns; j++) {
+    const cdef = CAMPAIGN_DEFS[j % CAMPAIGN_DEFS.length];
+    const size = Math.round(cdef.size / (wIdx + 1));
+    const jobId = `job-${w}-${j + 1}`;
+    const startedAt = new Date(Date.now() - cdef.daysAgo * 86_400_000);
     const job: BulkJob = {
       id: jobId,
-      name: def.name,
-      channelId: "ch-mrkting",
+      workspaceId: def.id,
+      name: cdef.name,
+      channelId: def.id,
       body: j === 2 ? "{{first_name}}, need a dump truck rental this month? Reply QUOTE for a same-day price." : "Sale this week only — 20% off. Reply STOP to opt out.",
       status: "COMPLETED",
       scheduledAt: null,
       startedAt: startedAt.toISOString(),
-      finishedAt: new Date(startedAt.getTime() + def.size * 700).toISOString(),
+      finishedAt: new Date(startedAt.getTime() + size * 700).toISOString(),
       counts: { total: 0, sent: 0, delivered: 0, failed: 0, skipped: 0 },
       createdAt: startedAt.toISOString(),
     };
-    for (let i = 0; i < def.size; i++) {
+    for (let i = 0; i < size; i++) {
       const contact = contacts[(i * 11 + j * 53) % contacts.length];
       let status: BulkRecipientStatus = "DELIVERED";
       const r = rng();
@@ -252,8 +340,9 @@ function buildBulkJobs(contacts: Contact[]): { jobs: BulkJob[]; recipients: Bulk
       else if (r > 0.955) status = "SENT";
       else if (r > 0.93) status = "SKIPPED";
       const err = status === "FAILED" || status === "UNDELIVERED" ? pick(rng, ERRORS) : null;
-      recipients.push({
-        id: `br-${j + 1}-${i + 1}`,
+      bulkRecipients.push({
+        id: `br-${w}-${j + 1}-${i + 1}`,
+        workspaceId: def.id,
         jobId,
         contactId: contact.id,
         phone: contact.phone,
@@ -268,52 +357,60 @@ function buildBulkJobs(contacts: Contact[]): { jobs: BulkJob[]; recipients: Bulk
       if (status === "FAILED") job.counts.failed++;
       if (status === "SKIPPED") job.counts.skipped++;
     }
-    jobs.push(job);
-  });
-  return { jobs, recipients };
-}
+    bulkJobs.push(job);
+  }
 
-function buildAutoActions(): AutoActionRule[] {
-  return [
-    { type: "AFTER_HOURS_REPLY", label: "After-hours auto reply", enabled: false, config: { message: "Thanks for your message! We're away right now and will reply during business hours." } },
-    { type: "AUTO_ARCHIVE_ON_OPTOUT", label: "Auto archive on opt-out", enabled: true, config: {} },
-    { type: "BLOCK_ON_ERROR", label: "Block contact on error", enabled: true, config: {} },
-    { type: "BLOCK_ON_KEYWORD", label: "Block contact on keyword", enabled: false, config: { keywords: ["competitor", "spam"] } },
-    { type: "MOVE_ON_REPLY", label: "Move contact on reply", enabled: false, config: {} },
-    { type: "FALLBACK_CHANNEL", label: "Fallback channel on error", enabled: false, config: {} },
-    { type: "RECURRING_MESSAGING", label: "Recurring messaging", enabled: false, config: {} },
-  ];
-}
+  // Segments
+  const segments: Segment[] = [];
+  if (wIdx === 0) {
+    segments.push({
+      id: `seg-${w}-1`,
+      workspaceId: def.id,
+      name: "Dump truck FL not messaged in 7 days",
+      filters: { tag: "dump truck", customFieldKey: "state", customFieldValue: "FL", notMessagedInDays: 7 },
+      createdAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
+    });
+  }
+  if (wIdx === 1 && def.listNames[0]) {
+    segments.push({
+      id: `seg-${w}-1`,
+      workspaceId: def.id,
+      name: "Q4 pipeline — never replied",
+      filters: { listId: `l-${w}-1`, replied: "NEVER" },
+      createdAt: new Date(Date.now() - 4 * 86_400_000).toISOString(),
+    });
+  }
 
-function buildInternalChat(users: User[]): InternalChatMessage[] {
-  const lines = [
-    "Morning all — October promo campaign finished at 98% delivered.",
-    "Nice. Any fallout worth reviewing?",
-    "Nine landlines, one carrier filter. Exported for the report.",
-    "I'm on the Dec list import later today.",
+  // Internal chat
+  const chatLines = [
+    "Morning all — campaign finished, checking the fallout.",
+    "Nice. Anything worth reviewing?",
+    "Exported the failures for the report.",
     "Reminder: archive your finished conversations!",
-    "Priya, the new templates are up in the Marketing folder.",
-    "Thanks — using the follow-up nudge one now.",
-    "Tom, can you take the inbox after lunch?",
-    "On it.",
-    "Standup moved to 10:15 tomorrow.",
-  ];
-  return lines.map((body, i) => ({
-    id: `ic-${i + 1}`,
+  ].slice(0, def.chatLines);
+  const internalChat: InternalChatMessage[] = chatLines.map((body, i) => ({
+    id: `ic-${w}-${i + 1}`,
+    workspaceId: def.id,
     authorId: users[i % users.length].id,
     authorName: users[i % users.length].displayName,
     body,
-    createdAt: minutesAgo(mulberry32(3 + i), 60 * (i + 1)).toISOString(),
+    createdAt: minutesAgo(mulberry32(3 + i + wIdx), 60 * (i + 1)).toISOString(),
   }));
+
+  const adminStats = buildAdminStats(def, ws, conversations, messages, contacts, bulkRecipients, bulkJobs, users);
+
+  return { workspace: ws, lists, contacts, conversations, messages, notes, followUps, templates, bulkJobs, bulkRecipients, segments, internalChat, adminStats };
 }
 
 function buildAdminStats(
-  users: User[],
-  channels: Channel[],
+  def: (typeof WS_DEFS)[number],
+  ws: Workspace,
   conversations: Conversation[],
   messages: Message[],
   contacts: Contact[],
   bulkRecipients: BulkJobRecipient[],
+  bulkJobs: BulkJob[],
+  users: User[],
 ): (rangeDays: number) => AdminStats {
   const ERR_NAMES: Record<string, string> = {
     "30003": "Phone unreachable",
@@ -321,7 +418,6 @@ function buildAdminStats(
     "30006": "Landline or blocked number",
     "30007": "Filtered by carrier",
   };
-  const convChannel = new Map(conversations.map((c) => [c.id, c.channelId]));
 
   return (rangeDays: number) => {
     const from = Date.now() - rangeDays * 86_400_000;
@@ -358,53 +454,40 @@ function buildAdminStats(
       }
     }
 
-    const numbers = channels.map((ch) => {
-      const row = { sent: 0, delivered: 0, failed: 0, undelivered: 0, lastActivityAt: null as string | null };
-      for (const m of messages) {
-        if (m.direction !== "OUTBOUND" || (m.conversationId ? convChannel.get(m.conversationId) : undefined) !== ch.id) continue;
-        if (m.status === "DELIVERED") row.delivered++;
-        else if (m.status === "FAILED") row.failed++;
-        else if (m.status === "UNDELIVERED") row.undelivered++;
-        if (m.status !== "QUEUED") row.sent++;
-        if (!row.lastActivityAt || m.createdAt > row.lastActivityAt) row.lastActivityAt = m.createdAt;
-      }
-      for (const r of bulkRecipients) {
-        if (!r.sentAt) continue;
-        const date = new Date(r.sentAt);
-        void date;
-        if (ch.id === "ch-mrkting") {
-          if (r.status === "DELIVERED") row.delivered++;
-          else if (r.status === "FAILED") row.failed++;
-          else if (r.status === "UNDELIVERED") row.undelivered++;
-          row.sent++;
-        }
-      }
-      return {
-        channelId: ch.id,
-        name: ch.name,
-        number: ch.number,
-        status: ch.status,
-        registrationStatus: ch.registrationStatus,
-        ...row,
-        optOuts: contacts.filter((c) => c.optedOut && ch.id === "ch-mrkting").length,
-      };
-    });
+    const wsRow = { sent: 0, delivered: 0, failed: 0, undelivered: 0, lastActivityAt: null as string | null };
+    for (const m of messages) {
+      if (m.direction !== "OUTBOUND") continue;
+      if (m.status === "DELIVERED") wsRow.delivered++;
+      else if (m.status === "FAILED") wsRow.failed++;
+      else if (m.status === "UNDELIVERED") wsRow.undelivered++;
+      if (m.status !== "QUEUED") wsRow.sent++;
+      if (!wsRow.lastActivityAt || m.createdAt > wsRow.lastActivityAt) wsRow.lastActivityAt = m.createdAt;
+    }
+    for (const r of bulkRecipients) {
+      if (!r.sentAt) continue;
+      if (r.status === "DELIVERED") wsRow.delivered++;
+      else if (r.status === "FAILED") wsRow.failed++;
+      else if (r.status === "UNDELIVERED") wsRow.undelivered++;
+      wsRow.sent++;
+    }
 
-    const team = users.map((u) => {
-      const mine = messages.filter((m) => m.senderUserId === u.id && new Date(m.createdAt).getTime() >= from);
-      return {
-        userId: u.id,
-        displayName: u.displayName,
-        role: u.role,
-        status: "ACTIVE" as const,
-        sent: mine.length,
-        delivered: mine.filter((m) => m.status === "DELIVERED").length,
-        failed: mine.filter((m) => m.status === "FAILED").length,
-        optOuts: 0,
-        repliesHandled: mine.filter((m) => m.direction === "OUTBOUND").length,
-        lastSignInAt: u.lastSignInAt,
-      };
-    });
+    const team = users
+      .filter((u) => messages.some((m) => m.senderUserId === u.id) || u.role === "ADMIN" || u.role === "OWNER")
+      .map((u) => {
+        const mine = messages.filter((m) => m.senderUserId === u.id && new Date(m.createdAt).getTime() >= from);
+        return {
+          userId: u.id,
+          displayName: u.displayName,
+          role: u.role,
+          status: "ACTIVE" as const,
+          sent: mine.length,
+          delivered: mine.filter((m) => m.status === "DELIVERED").length,
+          failed: mine.filter((m) => m.status === "FAILED").length,
+          optOuts: 0,
+          repliesHandled: mine.filter((m) => m.direction === "OUTBOUND").length,
+          lastSignInAt: u.lastSignInAt,
+        };
+      });
 
     const recentOptOuts = contacts
       .filter((c) => c.optedOut && c.optedOutAt)
@@ -414,8 +497,8 @@ function buildAdminStats(
         contactId: c.id,
         phone: c.phone,
         repliedText: c.optOutKeyword ?? "STOP",
-        channelId: "ch-mrkting",
-        bulkJobId: "job-1",
+        workspaceId: def.id,
+        bulkJobId: bulkJobs[0]?.id ?? null,
         at: c.optedOutAt!,
       }));
 
@@ -443,7 +526,17 @@ function buildAdminStats(
       failures: Array.from(failures.entries())
         .sort(([, a], [, b]) => b - a)
         .map(([code, count]) => ({ code, name: ERR_NAMES[code] ?? "Unknown error", count })),
-      numbers,
+      numbers: [
+        {
+          workspaceId: ws.id,
+          name: ws.name,
+          number: ws.number,
+          status: ws.status,
+          registrationStatus: ws.registrationStatus,
+          ...wsRow,
+          optOuts: contacts.filter((c) => c.optedOut).length,
+        },
+      ],
       team,
       recentOptOuts,
     };
@@ -452,66 +545,13 @@ function buildAdminStats(
 
 function buildSeed(): SeedData {
   const users = buildUsers();
-  const channels = buildChannels();
-  const lists = buildLists();
-  const contacts = buildContacts(lists);
-  const { conversations, messages } = buildConversationsAndMessages(contacts, users);
-  const { jobs: bulkJobs, recipients: bulkRecipients } = buildBulkJobs(contacts);
-
-  const rng = mulberry32(5);
-  const notes: Note[] = [];
-  for (let i = 0; i < 25; i++) {
-    const contact = contacts[(i * 13) % contacts.length];
-    notes.push({
-      id: `n-${i + 1}`,
-      contactId: contact.id,
-      authorId: users[1 + (i % 4)].id,
-      authorName: users[1 + (i % 4)].displayName,
-      body: pick(rng, ["Prefers texts to calls.", "Quote sent, waiting on reply.", "VIP — owner handles these.", "Asked to skip promos."]),
-      createdAt: minutesAgo(rng, 60 * 24 * (i + 1)).toISOString(),
-    });
-  }
-
-  const followUps: FollowUp[] = [];
-  for (let i = 0; i < 8; i++) {
-    const contact = contacts[(i * 23 + 5) % contacts.length];
-    followUps.push({
-      id: `f-${i + 1}`,
-      contactId: contact.id,
-      conversationId: i < 5 ? `conv-${(i % 28) + 1}` : null,
-      ownerId: users[2 + (i % 3)].id,
-      dueAt: new Date(Date.now() + (i - 2) * 86_400_000).toISOString(),
-      note: pick(rng, ["Call back about the quote", "Check if the crew arrived", "Send the catalog", "Confirm Friday slot"]),
-      tags: i % 2 === 0 ? ["call back"] : ["quote"],
-      status: "PENDING",
-      createdAt: minutesAgo(rng, 60 * 24 * (i + 2)).toISOString(),
-    });
-  }
-
-  return {
-    users,
-    channels,
-    lists,
-    contacts,
-    conversations,
-    messages,
-    notes,
-    followUps,
-    templates: buildTemplates(),
-    bulkJobs,
-    bulkRecipients,
-    autoActions: buildAutoActions(),
-    internalChat: buildInternalChat(users),
-    segments: [
-      {
-        id: "seg-1",
-        name: "Dump truck FL not messaged in 7 days",
-        filters: { tag: "dump truck", customFieldKey: "state", customFieldValue: "FL", notMessagedInDays: 7 },
-        createdAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
-      },
-    ],
-    adminStats: buildAdminStats(users, channels, conversations, messages, contacts, bulkRecipients),
-  };
+  const workspaces: Workspace[] = [];
+  const partitions = WS_DEFS.map((def, i) => {
+    const p = buildPartition(def, i + 1, users);
+    workspaces.push(p.workspace);
+    return p;
+  });
+  return { users, workspaces, partitions };
 }
 
 export const seed: SeedData = buildSeed();

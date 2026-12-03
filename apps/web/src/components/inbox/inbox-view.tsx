@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
-  Channel,
   Contact,
   Conversation,
   ConversationStatus,
@@ -26,7 +25,6 @@ export function InboxView({ status }: { status: ConversationStatus }) {
   const toast = useToast();
   const { me } = useMe();
 
-  const [channels, setChannels] = useState<Channel[]>([]);
   const [members, setMembers] = useState<Membership[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -39,7 +37,6 @@ export function InboxView({ status }: { status: ConversationStatus }) {
   const [details, setDetails] = useState<DetailsData | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [tab, setTab] = useState<ListTab>("all");
-  const [channel, setChannel] = useState("");
   const [search, setSearch] = useState("");
   const [visible, setVisible] = useState(PAGE);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -50,10 +47,9 @@ export function InboxView({ status }: { status: ConversationStatus }) {
   statusRef.current = status;
 
   const loadList = useCallback(
-    async (f: { tab: ListTab; channel: string; search: string }) => {
+    async (f: { tab: ListTab; search: string }) => {
       const res = await getApiClient().listConversations({
         status: statusRef.current,
-        channelId: f.channel || undefined,
         search: f.search || undefined,
       });
       let rows = res.items;
@@ -95,7 +91,6 @@ export function InboxView({ status }: { status: ConversationStatus }) {
 
   // Initial data + fake-live subscription.
   useEffect(() => {
-    getApiClient().listChannels().then(setChannels).catch(() => {});
     getApiClient().listTeam().then(setMembers).catch(() => {});
     getApiClient()
       .listContacts()
@@ -107,21 +102,23 @@ export function InboxView({ status }: { status: ConversationStatus }) {
   }, []);
 
   useEffect(() => {
-    loadList({ tab, channel, search }).then((rows) => {
-      setSelectedId((cur) => (cur && rows.some((r) => r.id === cur) ? cur : (rows[0]?.id ?? null)));
-    });
+    loadList({ tab, search })
+      .then((rows) => {
+        setSelectedId((cur) => (cur && rows.some((r) => r.id === cur) ? cur : (rows[0]?.id ?? null)));
+      })
+      .catch(() => toast("error", "Could not load conversations (mock error)."));
     setVisible(PAGE);
-  }, [loadList, tab, channel, search, status]);
+  }, [loadList, tab, search, status, toast]);
 
   useEffect(() => {
-    void loadThread(selectedId);
+    loadThread(selectedId).catch(() => {});
   }, [selectedId, loadThread]);
 
   // Fake-live: refresh + toast on incoming messages and status changes.
   const refreshRef = useRef<() => void>(() => {});
   refreshRef.current = () => {
-    void loadList({ tab, channel, search });
-    if (selectedRef.current) void loadThread(selectedRef.current);
+    loadList({ tab, search }).catch(() => {});
+    if (selectedRef.current) loadThread(selectedRef.current).catch(() => {});
   };
   useEffect(() => {
     const off = getApiClient().onIncoming((e: IncomingEvent) => {
@@ -137,7 +134,7 @@ export function InboxView({ status }: { status: ConversationStatus }) {
     promise
       .then(() => {
         if (success) toast("success", success);
-        void loadList({ tab, channel, search });
+        void loadList({ tab, search });
         if (selectedRef.current) void loadThread(selectedRef.current);
       })
       .catch((e) => toast("error", e instanceof ApiError ? e.message : "Something went wrong."));
@@ -182,14 +179,11 @@ export function InboxView({ status }: { status: ConversationStatus }) {
     <div className="-m-6 flex h-[calc(100vh-3rem)] w-[calc(100%+3rem)]">
       <ConversationList
         conversations={shown}
-        channels={channels}
         names={names}
         tab={tab}
-        channel={channel}
         search={search}
         selectedId={selectedId}
         onTab={setTab}
-        onChannel={setChannel}
         onSearch={setSearch}
         onSelect={(id) => setSelectedId(id)}
         onLoadMore={() => setVisible((v) => v + PAGE)}

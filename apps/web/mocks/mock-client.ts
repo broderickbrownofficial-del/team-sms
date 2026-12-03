@@ -1,8 +1,10 @@
 import { normalizePhone } from "@sms/shared";
+import type { AutoActionRule } from "@sms/shared";
 import { sleep, mulberry32 } from "./util";
-import { seed } from "./seed";
+import { seed, type Partition } from "./seed";
 import type {
   Contact,
+  ContactList,
   ConversationStatus,
   FollowUp,
   Invite,
@@ -12,6 +14,7 @@ import type {
   Role,
   Segment,
   SegmentConditions,
+  Workspace,
 } from "@sms/shared";
 import {
   ApiError,
@@ -35,16 +38,33 @@ const DEV_PASSWORD = "password123";
 const MAX_ATTEMPTS = 5;
 const LOCK_MS = 60_000;
 const NOT_AUTHORISED = "Not authorised. Check your email and password.";
+const WS_STORAGE_KEY = "current-workspace";
 
 interface InviteRow extends Invite {
   token: string;
 }
 
+interface MembershipRow {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  role: Role;
+  status: "ACTIVE" | "DISABLED";
+  lastSignInAt: string | null;
+}
+
 export class MockApiClient implements ApiClient {
   private rng = mulberry32(2026);
 
-  /** Mutable copies — mutations below persist for the browser session. */
   private users = seed.users.map((u) => ({ ...u }));
+  private memberships: MembershipRow[] = [
+    { id: "mem-1", workspaceId: "ws-hq", userId: "u-sara", role: "ADMIN", status: "ACTIVE", lastSignInAt: null },
+    { id: "mem-2", workspaceId: "ws-hq", userId: "u-dan", role: "AGENT", status: "ACTIVE", lastSignInAt: null },
+    { id: "mem-3", workspaceId: "ws-sales", userId: "u-sara", role: "ADMIN", status: "ACTIVE", lastSignInAt: null },
+    { id: "mem-4", workspaceId: "ws-sales", userId: "u-priya", role: "AGENT", status: "ACTIVE", lastSignInAt: null },
+    { id: "mem-5", workspaceId: "ws-support", userId: "u-priya", role: "AGENT", status: "ACTIVE", lastSignInAt: null },
+    { id: "mem-6", workspaceId: "ws-support", userId: "u-tom", role: "AGENT", status: "ACTIVE", lastSignInAt: null },
+  ];
   private invites: InviteRow[] = [
     {
       id: "inv-1",
@@ -52,7 +72,7 @@ export class MockApiClient implements ApiClient {
       email: "newagent@example.com",
       role: "AGENT",
       status: "PENDING",
-      invitedByUserId: "u-admin",
+      invitedByUserId: "u-sara",
       invitedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
       expiresAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
       acceptedAt: null,
@@ -63,7 +83,7 @@ export class MockApiClient implements ApiClient {
       email: "newadmin@example.com",
       role: "ADMIN",
       status: "PENDING",
-      invitedByUserId: "u-owner",
+      invitedByUserId: "u-mike",
       invitedAt: new Date(Date.now() - 86_400_000).toISOString(),
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       acceptedAt: null,
@@ -72,63 +92,74 @@ export class MockApiClient implements ApiClient {
 
   private signedIn = true;
   private currentUserId = seed.users[0].id;
+  /** Per-workspace role preview (dev switcher); access always uses real roles. */
+  private roleOverride: Role | null = null;
+  private currentWorkspaceId: string;
+  private static SESSION_KEY = "mock-session-user";
   private codes = new Map<string, { code: string; expiresAt: number }>();
   private failedAttempts = 0;
   private lockedUntil = 0;
   private incomingHandlers = new Set<(e: IncomingEvent) => void>();
-  private liveTimer: ReturnType<typeof setInterval> | null = null;
-  private liveIndex = 0;
-  private messageSeq = 10_000;
+  private messageSeq = 100_000;
 
   constructor() {
-    // Fake-live: every 20s a new inbound message lands so unread dots and
-    // toasts move. Browser only — never during prerender.
+    let stored: string | null = null;
     if (typeof window !== "undefined") {
-      this.liveTimer = setInterval(() => this.simulateInbound(), 20_000);
+      stored = window.localStorage.getItem(WS_STORAGE_KEY);
+      // Session stands in for the real signed-in cookie after a reload.
+      const savedUser = window.localStorage.getItem(MockApiClient.SESSION_KEY);
+      if (savedUser && this.users.some((u) => u.id === savedUser)) {
+        this.currentUserId = savedUser;
+      }
+      // Fake-live: every 20s a new inbound message lands in the current workspace.
+      setInterval(() => this.simulateInbound(), 20_000);
     }
+    const accessible = this.accessibleWorkspaces();
+    this.currentWorkspaceId =
+      (stored && accessible.some((w) => w.id === stored) ? stored : null) ?? accessible[0]?.id ?? "ws-hq";
   }
 
-  private emit(event: IncomingEvent) {
-    for (const h of this.incomingHandlers) h(event);
+  // ---------- workspace plumbing ----------
+
+  private user() {
+    return this.users.find((u) => u.id === this.currentUserId) ?? null;
   }
 
-  private simulateInbound() {
-    const inbox = seed.conversations.filter((c) => c.status === "INBOX");
-    if (inbox.length === 0) return;
-    const conv = inbox[this.liveIndex++ % inbox.length];
-    const contact = seed.contacts.find((c) => c.id === conv.contactId);
-    const bodies = [
-      "Following up — can you confirm?",
-      "Sorry, saw this late. Yes please!",
-      "One more question about this…",
-      "Thanks, that all makes sense.",
-    ];
-    const body = bodies[this.liveIndex % bodies.length];
-    seed.messages.push({
-      id: `m-live-${this.messageSeq++}`,
-      conversationId: conv.id,
-      to: contact?.phone ?? null,
-      channelId: conv.channelId,
-      direction: "INBOUND",
-      status: "RECEIVED",
-      body,
-      senderUserId: null,
-      senderName: null,
-      mediaUrls: [],
-      errorCode: null,
-      errorMessage: null,
-      scheduledAt: null,
-      createdAt: new Date().toISOString(),
-    });
-    conv.unreadCount += 1;
-    conv.lastMessageAt = new Date().toISOString();
-    conv.lastMessagePreview = body;
-    this.emit({ type: "incoming", conversationId: conv.id, contactName: contact ? `${contact.firstName} ${contact.lastName}`.trim() : undefined, body });
+  private isGlobalOwner(user: { role: Role } | null): boolean {
+    return user?.role === "OWNER";
   }
 
-  onIncoming(handler: (event: IncomingEvent) => void) {
-    this.incomingHandlers.add(handler);
-    return () => this.incomingHandlers.delete(handler);
+  private accessibleWorkspaces(): Workspace[] {
+    const user = this.user();
+    if (!user) return [];
+    if (this.isGlobalOwner(user)) return seed.workspaces;
+    return seed.workspaces.filter((w) =>
+      this.memberships.some((m) => m.workspaceId === w.id && m.userId === user.id && m.status === "ACTIVE"),
+    );
+  }
+
+  private part(): Partition {
+    const user = this.user();
+    const p = seed.partitions.find((x) => x.workspace.id === this.currentWorkspaceId);
+    if (!p || !user) throw new ApiError(403, NOT_AUTHORISED);
+    const allowed =
+      this.isGlobalOwner(user) ||
+      this.memberships.some(
+        (m) => m.workspaceId === p.workspace.id && m.userId === user.id && m.status === "ACTIVE",
+      );
+    if (!allowed) throw new ApiError(403, "Not authorised for this workspace.");
+    return p;
+  }
+
+  private effectiveRole(): Role {
+    const user = this.user();
+    if (!user) return "AGENT";
+    if (this.roleOverride) return this.roleOverride;
+    if (this.isGlobalOwner(user)) return "OWNER";
+    const membership = this.memberships.find(
+      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === user.id,
+    );
+    return membership?.role ?? "AGENT";
   }
 
   private async tick(simulateErrors = true) {
@@ -139,7 +170,25 @@ export class MockApiClient implements ApiClient {
   }
 
   private me() {
-    return this.users.find((u) => u.id === this.currentUserId) ?? null;
+    const user = this.user();
+    if (!user) return null;
+    return { ...user, role: this.effectiveRole() };
+  }
+
+  private requireTeamManager() {
+    const me = this.me();
+    if (!me) throw new ApiError(401, NOT_AUTHORISED);
+    if (me.role === "AGENT") throw new ApiError(403, "Not authorised.");
+    return me;
+  }
+
+  /** Only the Owner touches Admin rows (add, change, remove Admins). */
+  private requireOwnerFor(targetRole: Role) {
+    const me = this.me();
+    if (me && targetRole !== "AGENT" && me.role !== "OWNER") {
+      throw new ApiError(403, "Only the Owner can manage Admins.");
+    }
+    return me;
   }
 
   // ---------- auth ----------
@@ -182,6 +231,13 @@ export class MockApiClient implements ApiClient {
       throw new ApiError(401, NOT_AUTHORISED);
     }
     this.failedAttempts = 0;
+    this.currentUserId = user.id;
+    const accessible = this.accessibleWorkspaces();
+    this.currentWorkspaceId = accessible[0]?.id ?? "ws-hq";
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(WS_STORAGE_KEY);
+      window.localStorage.setItem(MockApiClient.SESSION_KEY, this.currentUserId);
+    }
     return { codeHint: this.issueCode(user.email) };
   }
 
@@ -195,6 +251,12 @@ export class MockApiClient implements ApiClient {
       throw new ApiError(401, NOT_AUTHORISED);
     }
     this.failedAttempts = 0;
+    this.currentUserId = user.id;
+    const accessible = this.accessibleWorkspaces();
+    this.currentWorkspaceId = accessible[0]?.id ?? "ws-hq";
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(MockApiClient.SESSION_KEY, this.currentUserId);
+    }
     return { codeHint: this.issueCode(user.email) };
   }
 
@@ -211,11 +273,45 @@ export class MockApiClient implements ApiClient {
     const user = this.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
     if (user) user.lastSignInAt = new Date().toISOString();
     this.signedIn = true;
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(MockApiClient.SESSION_KEY, this.currentUserId);
+    }
   }
 
   async signOut() {
     await this.tick();
     this.signedIn = false;
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(MockApiClient.SESSION_KEY);
+      window.localStorage.removeItem(WS_STORAGE_KEY);
+    }
+  }
+
+  // ---------- workspaces ----------
+
+  async listWorkspaces(): Promise<Array<Workspace & { unreadCount: number; current?: boolean }>> {
+    await this.tick(false);
+    return this.accessibleWorkspaces().map((w) => ({
+      ...w,
+      current: w.id === this.currentWorkspaceId,
+      unreadCount: seed.partitions
+        .find((p) => p.workspace.id === w.id)!
+        .conversations.filter((c) => c.status === "INBOX")
+        .reduce((n, c) => n + c.unreadCount, 0),
+    }));
+  }
+
+  async setWorkspace(id: string) {
+    await this.tick(false);
+    const user = this.user();
+    const allowed =
+      user &&
+      (this.isGlobalOwner(user) ||
+        this.memberships.some((m) => m.workspaceId === id && m.userId === user.id && m.status === "ACTIVE"));
+    if (!allowed) throw new ApiError(403, "Not authorised for this workspace.");
+    this.currentWorkspaceId = id;
+    this.roleOverride = null;
+    if (typeof window !== "undefined") window.localStorage.setItem(WS_STORAGE_KEY, id);
   }
 
   // ---------- accept invite ----------
@@ -245,7 +341,7 @@ export class MockApiClient implements ApiClient {
       email: invite.email,
       displayName: invite.email.split("@")[0] + " (invited)",
       photoUrl: null,
-      role: invite.role,
+      role: "AGENT",
       status: "ACTIVE",
       signature: null,
       lastSignInAt: null,
@@ -253,38 +349,43 @@ export class MockApiClient implements ApiClient {
     });
   }
 
-  // ---------- team management ----------
-
-  private requireTeamManager() {
-    const me = this.me();
-    if (!me) throw new ApiError(401, NOT_AUTHORISED);
-    if (me.role === "AGENT") throw new ApiError(403, "Not authorised.");
-    return me;
-  }
-
-  /** Only the Owner touches Admin rows (add, change, remove Admins). */
-  private requireOwnerFor(targetRole: Role) {
-    const me = this.me();
-    if (me && targetRole !== "AGENT" && me.role !== "OWNER") {
-      throw new ApiError(403, "Only the Owner can manage Admins.");
-    }
-    return me;
-  }
+  // ---------- team management (members of the current workspace) ----------
 
   async listTeam() {
+    const p = this.part();
     await this.tick();
-    const rows: Membership[] = this.users.map((u, i) => ({
-      id: `mem-${i + 1}`,
-      user: { id: u.id, email: u.email, displayName: u.displayName, photoUrl: u.photoUrl },
-      role: u.role,
-      status: u.status,
-      lastSignInAt: u.lastSignInAt,
-    }));
+    const rows: Membership[] = [];
+    for (const m of this.memberships.filter((x) => x.workspaceId === p.workspace.id)) {
+      const user = this.users.find((u) => u.id === m.userId);
+      if (user) {
+        rows.push({
+          id: m.id,
+          workspaceId: m.workspaceId,
+          user: { id: user.id, email: user.email, displayName: user.displayName, photoUrl: user.photoUrl },
+          role: m.role,
+          status: m.status,
+          lastSignInAt: user.lastSignInAt,
+        });
+      }
+    }
+    // The global Owner appears in every workspace's team list.
+    const owner = this.users.find((u) => u.role === "OWNER");
+    if (owner && !rows.some((r) => r.user.id === owner.id)) {
+      rows.unshift({
+        id: `mem-owner-${p.workspace.id}`,
+        workspaceId: p.workspace.id,
+        user: { id: owner.id, email: owner.email, displayName: owner.displayName, photoUrl: owner.photoUrl },
+        role: "OWNER",
+        status: "ACTIVE",
+        lastSignInAt: owner.lastSignInAt,
+      });
+    }
     return rows;
   }
 
   async listInvites() {
     await this.tick();
+    // Invites are per workspace in the real system; the mock keeps two demo rows.
     return this.invites
       .filter((i) => i.status === "PENDING")
       .map((i) => ({
@@ -356,11 +457,13 @@ export class MockApiClient implements ApiClient {
   async changeMemberRole(userId: string, role: Role) {
     await this.tick();
     const me = this.requireTeamManager();
-    const target = this.users.find((u) => u.id === userId);
-    if (!target) throw new ApiError(404, "Member not found.");
+    const target = this.memberships.find(
+      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === userId,
+    );
+    if (!target) throw new ApiError(404, "Member not found in this workspace.");
     this.requireOwnerFor(target.role);
     this.requireOwnerFor(role);
-    if (target.id === me.id && role !== me.role) {
+    if (target.userId === me.id && role !== me.role) {
       throw new ApiError(400, "You cannot change your own role.");
     }
     target.role = role;
@@ -369,10 +472,12 @@ export class MockApiClient implements ApiClient {
   async setMemberDisabled(userId: string, disabled: boolean) {
     await this.tick();
     const me = this.requireTeamManager();
-    const target = this.users.find((u) => u.id === userId);
-    if (!target) throw new ApiError(404, "Member not found.");
+    const target = this.memberships.find(
+      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === userId,
+    );
+    if (!target) throw new ApiError(404, "Member not found in this workspace.");
     this.requireOwnerFor(target.role);
-    if (target.id === me.id && disabled) {
+    if (target.userId === me.id && disabled) {
       throw new ApiError(400, "You cannot disable yourself.");
     }
     target.status = disabled ? "DISABLED" : "ACTIVE";
@@ -380,42 +485,67 @@ export class MockApiClient implements ApiClient {
 
   async resetMemberPassword(userId: string) {
     await this.tick();
-    const target = this.users.find((u) => u.id === userId);
-    if (!target) throw new ApiError(404, "Member not found.");
+    const target = this.memberships.find(
+      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === userId,
+    );
+    if (!target) throw new ApiError(404, "Member not found in this workspace.");
     this.requireOwnerFor(target.role);
   }
 
   async signOutMemberEverywhere(userId: string) {
     await this.tick();
-    const target = this.users.find((u) => u.id === userId);
-    if (!target) throw new ApiError(404, "Member not found.");
+    const target = this.memberships.find(
+      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === userId,
+    );
+    if (!target) throw new ApiError(404, "Member not found in this workspace.");
     this.requireOwnerFor(target.role);
   }
 
   async devSetRole(role: Role) {
     await sleep(80);
-    const me = this.me();
-    if (me) me.role = role;
+    // Preview only: access checks keep using the real role.
+    this.roleOverride = this.effectiveRole() === role ? null : role;
   }
 
   // ---------- inbox actions ----------
 
   private findConversation(id: string) {
-    const conv = seed.conversations.find((c) => c.id === id);
+    const p = this.part();
+    const conv = p.conversations.find((c) => c.id === id);
     if (!conv) throw new ApiError(404, "Conversation not found.");
     return conv;
   }
 
+  private pushMessage(p: Partition, message: Message) {
+    p.messages.push(message);
+  }
+
+  private deliveryPipeline(message: Message, workspaceId: string) {
+    setTimeout(() => {
+      message.status = "SENT";
+      this.emit({ type: "status", conversationId: workspaceId });
+    }, 1200);
+    setTimeout(() => {
+      message.status = Math.random() < 0.9 ? "DELIVERED" : "UNDELIVERED";
+      if (message.status === "UNDELIVERED") {
+        message.errorCode = "30003";
+        message.errorMessage = "Phone unreachable";
+      }
+      this.emit({ type: "status", conversationId: workspaceId });
+    }, 3000);
+  }
+
   async sendMessage(conversationId: string, input: { body: string; mediaUrls?: string[]; autoArchive?: boolean }) {
     await this.tick();
-    const conv = this.findConversation(conversationId);
+    const p = this.part();
+    const conv = p.conversations.find((c) => c.id === conversationId);
+    if (!conv) throw new ApiError(404, "Conversation not found.");
     const me = this.me();
     const message: Message = {
       id: `m-out-${this.messageSeq++}`,
+      workspaceId: p.workspace.id,
       conversationId,
-      to: seed.contacts.find((c) => c.id === conv.contactId)?.phone ?? null,
-      channelId: conv.channelId,
-      scheduledAt: null,
+      to: p.contacts.find((c) => c.id === conv.contactId)?.phone ?? null,
       direction: "OUTBOUND",
       status: "QUEUED",
       body: input.body,
@@ -424,52 +554,45 @@ export class MockApiClient implements ApiClient {
       mediaUrls: input.mediaUrls ?? [],
       errorCode: null,
       errorMessage: null,
+      scheduledAt: null,
       createdAt: new Date().toISOString(),
     };
-    seed.messages.push(message);
+    this.pushMessage(p, message);
     conv.unreadCount = 0;
     conv.lastMessageAt = message.createdAt;
     conv.lastMessagePreview = input.body;
-    if (input.autoArchive) conv.status = "ARCHIVED";
-
-    // Mock delivery pipeline: QUEUED → SENT → DELIVERED (or UNDELIVERED).
-    setTimeout(() => {
-      message.status = "SENT";
-      this.emit({ type: "status", conversationId });
-    }, 1200);
-    setTimeout(() => {
-      message.status = Math.random() < 0.9 ? "DELIVERED" : "UNDELIVERED";
-      if (message.status === "UNDELIVERED") {
-        message.errorCode = "30003";
-        message.errorMessage = "Phone unreachable";
-      }
-      this.emit({ type: "status", conversationId });
-    }, 3000);
+    if (input.autoArchive) {
+      conv.status = "ARCHIVED";
+      conv.archivedAt = message.createdAt;
+    }
+    this.deliveryPipeline(message, p.workspace.id);
     return structuredClone(message);
   }
 
   async retryMessage(messageId: string) {
     await this.tick();
-    const message = seed.messages.find((m) => m.id === messageId);
+    const p = this.part();
+    const message = p.messages.find((m) => m.id === messageId);
     if (!message) throw new ApiError(404, "Message not found.");
     message.status = "QUEUED";
     message.errorCode = null;
     message.errorMessage = null;
-    const convId = message.conversationId ?? "";
-    this.emit({ type: "status", conversationId: convId });
+    this.emit({ type: "status", conversationId: p.workspace.id });
     setTimeout(() => {
       message.status = "SENT";
-      this.emit({ type: "status", conversationId: convId });
+      this.emit({ type: "status", conversationId: p.workspace.id });
     }, 1200);
     setTimeout(() => {
       message.status = "DELIVERED";
-      this.emit({ type: "status", conversationId: convId });
+      this.emit({ type: "status", conversationId: p.workspace.id });
     }, 3000);
   }
 
   async updateConversationStatus(id: string, status: ConversationStatus) {
     await this.tick();
-    const conv = this.findConversation(id);
+    const p = this.part();
+    const conv = p.conversations.find((c) => c.id === id);
+    if (!conv) throw new ApiError(404, "Conversation not found.");
     conv.status = status;
     conv.unreadCount = 0;
     if (status === "ARCHIVED") conv.archivedAt = new Date().toISOString();
@@ -478,129 +601,140 @@ export class MockApiClient implements ApiClient {
 
   async assignConversation(id: string, userId: string | null) {
     await this.tick();
-    this.findConversation(id).assignedToUserId = userId;
+    const p = this.part();
+    const conv = p.conversations.find((c) => c.id === id);
+    if (!conv) throw new ApiError(404, "Conversation not found.");
+    conv.assignedToUserId = userId;
   }
 
   async toggleContactBlock(contactId: string) {
     await this.tick();
-    const contact = seed.contacts.find((c) => c.id === contactId);
+    const p = this.part();
+    const contact = p.contacts.find((c) => c.id === contactId);
     if (!contact) throw new ApiError(404, "Contact not found.");
     contact.blocked = !contact.blocked;
   }
 
   async addNote(contactId: string, body: string) {
     await this.tick();
+    const p = this.part();
     const me = this.me();
     const note: Note = {
       id: `n-${Date.now()}`,
+      workspaceId: p.workspace.id,
       contactId,
       authorId: me?.id ?? null,
       authorName: me?.displayName ?? null,
       body,
       createdAt: new Date().toISOString(),
     };
-    seed.notes.push(note);
+    p.notes.push(note);
     return structuredClone(note);
   }
 
   async addFollowUp(contactId: string, input: { note: string; dueAt: string }) {
     await this.tick();
+    const p = this.part();
     const me = this.me();
     const followUp: FollowUp = {
       id: `f-${Date.now()}`,
+      workspaceId: p.workspace.id,
       contactId,
       conversationId: null,
-      ownerId: me?.id ?? "u-owner",
+      ownerId: me?.id ?? "u-mike",
       dueAt: input.dueAt,
       note: input.note,
       tags: [],
       status: "PENDING",
       createdAt: new Date().toISOString(),
     };
-    seed.followUps.push(followUp);
+    p.followUps.push(followUp);
     return structuredClone(followUp);
   }
 
-  // ---------- entities (unchanged) ----------
-
-  async listConversations(params: ListConversationsParams = {}) {
-    let rows = seed.conversations.filter((c) =>
-      params.status ? c.status === params.status : c.status === "INBOX",
-    );
-    if (params.channelId) rows = rows.filter((c) => c.channelId === params.channelId);
-    if (params.assignedToUserId) rows = rows.filter((c) => c.assignedToUserId === params.assignedToUserId);
-    if (params.search) {
-      const byId = new Map(seed.contacts.map((c) => [c.id, c]));
-      rows = rows.filter((c) => {
-        const contact = byId.get(c.contactId);
-        return (
-          matchSearch(contact ? `${contact.firstName} ${contact.lastName}` : null, params.search!) ||
-          matchSearch(c.lastMessagePreview, params.search!)
-        );
-      });
-    }
-    rows = [...rows].sort((a, b) => ((a.lastMessageAt ?? "") < (b.lastMessageAt ?? "") ? 1 : -1));
-    await this.tick();
-    return { items: structuredClone(rows), total: rows.length };
+  private emit(event: IncomingEvent) {
+    for (const h of this.incomingHandlers) h(event);
   }
 
-  async getConversation(id: string) {
-    await this.tick();
-    const conversation = seed.conversations.find((c) => c.id === id);
-    if (!conversation) return null;
-    const contact = seed.contacts.find((c) => c.id === conversation.contactId)!;
-    const messages = seed.messages
-      .filter((m) => m.conversationId === id)
-      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
-    return structuredClone({ conversation, contact, messages });
+  onIncoming(handler: (event: IncomingEvent) => void) {
+    this.incomingHandlers.add(handler);
+    return () => this.incomingHandlers.delete(handler);
   }
 
-  async listContacts(params: ListContactsParams = {}) {
-    let rows = seed.contacts;
-    if (params.listId) rows = rows.filter((c) => c.listIds.includes(params.listId!));
-    if (params.search) {
-      rows = rows.filter(
-        (c) =>
-          matchSearch(`${c.firstName ?? ""} ${c.lastName ?? ""}`, params.search!) ||
-          matchSearch(c.phone, params.search!),
-      );
-    }
-    await this.tick();
-    return { items: structuredClone(rows), total: rows.length };
-  }
-
-  async getContact(id: string) {
-    await this.tick();
-    const contact = seed.contacts.find((c) => c.id === id);
-    if (!contact) return null;
-    return structuredClone({
-      contact,
-      notes: seed.notes.filter((n) => n.contactId === id),
-      followUps: seed.followUps.filter((f) => f.contactId === id),
+  private simulateInbound() {
+    if (!this.signedIn) return;
+    const p = seed.partitions.find((x) => x.workspace.id === this.currentWorkspaceId);
+    if (!p) return;
+    const inbox = p.conversations.filter((c) => c.status === "INBOX");
+    if (inbox.length === 0) return;
+    const conv = inbox[Math.floor(Math.random() * inbox.length)];
+    const contact = p.contacts.find((c) => c.id === conv.contactId);
+    const bodies = [
+      "Following up — can you confirm?",
+      "Sorry, saw this late. Yes please!",
+      "One more question about this…",
+      "Thanks, that all makes sense.",
+    ];
+    const body = bodies[Math.floor(Math.random() * bodies.length)];
+    p.messages.push({
+      id: `m-live-${this.messageSeq++}`,
+      workspaceId: p.workspace.id,
+      conversationId: conv.id,
+      to: contact?.phone ?? null,
+      direction: "INBOUND",
+      status: "RECEIVED",
+      body,
+      senderUserId: null,
+      senderName: null,
+      mediaUrls: [],
+      errorCode: null,
+      errorMessage: null,
+      scheduledAt: null,
+      createdAt: new Date().toISOString(),
     });
-  }
-
-  async listChannels() {
-    await this.tick();
-    return structuredClone(seed.channels);
+    conv.unreadCount += 1;
+    conv.lastMessageAt = new Date().toISOString();
+    conv.lastMessagePreview = body;
+    this.emit({
+      type: "incoming",
+      conversationId: conv.id,
+      contactName: contact ? `${contact.firstName} ${contact.lastName}`.trim() : undefined,
+      body,
+    });
   }
 
   // ---------- contacts, lists & segments ----------
 
-  private lists = seed.lists.map((l) => ({ ...l }));
-  private segments = seed.segments.map((s) => ({ ...s, filters: { ...s.filters } }));
+  private lists = new Map<string, ContactList[]>();
+  private segments = new Map<string, Segment[]>();
+  private sent = new Map<string, Message[]>();
+  private scheduled = new Map<string, Message[]>();
+  private templates = new Map<string, Array<{ id: string; workspaceId: string; title: string; body: string; folder: string | null }>>();
 
-  /** Message-time index for "last messaged"/"replied" conditions. */
+  private wsLists(): ContactList[] {
+    const p = this.part();
+    if (!this.lists.has(p.workspace.id)) this.lists.set(p.workspace.id, p.lists.map((l) => ({ ...l })));
+    return this.lists.get(p.workspace.id)!;
+  }
+
+  private wsTemplates() {
+    const p = this.part();
+    if (!this.templates.has(p.workspace.id)) this.templates.set(p.workspace.id, p.templates.map((t) => ({ ...t })));
+    return this.templates.get(p.workspace.id)!;
+  }
+
   private messageIndex = (() => {
     const lastOutbound = new Map<string, number>();
     const lastInbound = new Map<string, number>();
-    for (const m of seed.messages) {
-      if (!m.to) continue;
-      const t = new Date(m.createdAt).getTime();
-      if (m.direction === "OUTBOUND") {
-        lastOutbound.set(m.to, Math.max(lastOutbound.get(m.to) ?? 0, t));
-      } else {
-        lastInbound.set(m.to, Math.max(lastInbound.get(m.to) ?? 0, t));
+    for (const p of seed.partitions) {
+      for (const m of p.messages) {
+        if (!m.to) continue;
+        const t = new Date(m.createdAt).getTime();
+        if (m.direction === "OUTBOUND") {
+          lastOutbound.set(m.to, Math.max(lastOutbound.get(m.to) ?? 0, t));
+        } else {
+          lastInbound.set(m.to, Math.max(lastInbound.get(m.to) ?? 0, t));
+        }
       }
     }
     return { lastOutbound, lastInbound };
@@ -624,11 +758,13 @@ export class MockApiClient implements ApiClient {
   }
 
   async listLists() {
+    const lists = this.wsLists();
+    const p = this.part();
     await this.tick();
     return structuredClone(
-      this.lists.map((l) => ({
+      lists.map((l) => ({
         ...l,
-        contactCount: seed.contacts.filter((c) => c.listIds.includes(l.id)).length,
+        contactCount: p.contacts.filter((c) => c.listIds.includes(l.id)).length,
       })),
     );
   }
@@ -636,22 +772,27 @@ export class MockApiClient implements ApiClient {
   async createList(name: string) {
     await this.tick();
     if (!name.trim()) throw new ApiError(400, "List name is required.");
+    const p = this.part();
     const list = {
       id: `l-${Date.now()}`,
+      workspaceId: p.workspace.id,
       name: name.trim(),
       contactCount: 0,
       createdAt: new Date().toISOString(),
     };
-    this.lists.push(list);
+    this.wsLists().push(list);
     return structuredClone(list);
   }
 
   async listSegments() {
+    const p = this.part();
+    if (!this.segments.has(p.workspace.id)) this.segments.set(p.workspace.id, p.segments.map((s) => ({ ...s, filters: { ...s.filters } })));
+    const segments = this.segments.get(p.workspace.id)!;
     await this.tick();
     return structuredClone(
-      this.segments.map((s) => ({
+      segments.map((s) => ({
         ...s,
-        contactCount: seed.contacts.filter((c) => this.matchesSegment(c, s.filters)).length,
+        contactCount: p.contacts.filter((c) => this.matchesSegment(c, s.filters)).length,
       })),
     );
   }
@@ -659,24 +800,29 @@ export class MockApiClient implements ApiClient {
   async saveSegment(name: string, filters: SegmentConditions) {
     await this.tick();
     if (!name.trim()) throw new ApiError(400, "Segment name is required.");
+    const p = this.part();
     const segment: Segment = {
       id: `seg-${Date.now()}`,
+      workspaceId: p.workspace.id,
       name: name.trim(),
       filters,
       createdAt: new Date().toISOString(),
     };
-    this.segments.push(segment);
+    this.segments.get(p.workspace.id)!.push(segment);
     return structuredClone(segment);
   }
 
   async deleteSegment(id: string) {
     await this.tick();
-    this.segments = this.segments.filter((s) => s.id !== id);
+    const segments = this.segments.get(this.currentWorkspaceId) ?? [];
+    const idx = segments.findIndex((s) => s.id === id);
+    if (idx >= 0) segments.splice(idx, 1);
   }
 
   async countSegment(filters: SegmentConditions) {
     await this.tick();
-    return seed.contacts.filter((c) => this.matchesSegment(c, filters)).length;
+    const p = this.part();
+    return p.contacts.filter((c) => this.matchesSegment(c, filters)).length;
   }
 
   async updateContact(
@@ -692,7 +838,8 @@ export class MockApiClient implements ApiClient {
     },
   ) {
     await this.tick();
-    const contact = seed.contacts.find((c) => c.id === id);
+    const p = this.part();
+    const contact = p.contacts.find((c) => c.id === id);
     if (!contact) throw new ApiError(404, "Contact not found.");
     if (patch.firstName !== undefined) contact.firstName = patch.firstName;
     if (patch.lastName !== undefined) contact.lastName = patch.lastName;
@@ -709,17 +856,14 @@ export class MockApiClient implements ApiClient {
 
   async addContactsToList(listId: string, contactIds: string[]) {
     await this.tick();
-    const list = this.lists.find((l) => l.id === listId);
+    const lists = this.wsLists();
+    const list = lists.find((l) => l.id === listId);
     if (!list) throw new ApiError(404, "List not found.");
-    let added = 0;
+    const p = this.part();
     for (const id of contactIds) {
-      const contact = seed.contacts.find((c) => c.id === id);
-      if (contact && !contact.listIds.includes(listId)) {
-        contact.listIds.push(listId);
-        added++;
-      }
+      const contact = p.contacts.find((c) => c.id === id);
+      if (contact && !contact.listIds.includes(listId)) contact.listIds.push(listId);
     }
-    void added;
   }
 
   async importContacts(input: {
@@ -728,11 +872,12 @@ export class MockApiClient implements ApiClient {
     onProgress?: (p: ImportProgress) => void;
   }): Promise<ImportSummary> {
     await this.tick();
+    const p = this.part();
+    const lists = this.wsLists();
+    const list = input.listId ? lists.find((l) => l.id === input.listId) : null;
     const total = input.rows.length;
     const progress = { processed: 0, total, added: 0, duplicates: 0, invalid: 0, optedOut: 0 };
-    const list = input.listId ? this.lists.find((l) => l.id === input.listId) : null;
 
-    // Background-job simulation: process in chunks, reporting progress.
     const CHUNK = 50;
     return new Promise<ImportSummary>((resolve) => {
       let i = 0;
@@ -744,15 +889,18 @@ export class MockApiClient implements ApiClient {
           if (!e164) {
             progress.invalid++;
           } else {
-            const existing = seed.contacts.find((c) => c.phone === e164);
+            // Same phone in another workspace is a different contact:
+            // duplicates only count inside the current workspace.
+            const existing = p.contacts.find((c) => c.phone === e164);
             if (existing?.optedOut) {
               progress.optedOut++;
             } else if (existing) {
               progress.duplicates++;
             } else {
               const [firstName, ...rest] = (row.name ?? "").split(" ");
-              seed.contacts.push({
+              p.contacts.push({
                 id: `c-imp-${Date.now()}-${i}`,
+                workspaceId: p.workspace.id,
                 phone: e164,
                 firstName: firstName || null,
                 lastName: rest.join(" ") || null,
@@ -790,20 +938,30 @@ export class MockApiClient implements ApiClient {
 
   // ---------- compose & templates ----------
 
-  private templates = seed.templates.map((t) => ({ ...t }));
-  private sent: Message[] = [];
-  private scheduled: Message[] = [];
+  private sentFor(): Message[] {
+    const p = this.part();
+    if (!this.sent.has(p.workspace.id)) this.sent.set(p.workspace.id, []);
+    return this.sent.get(p.workspace.id)!;
+  }
+
+  private scheduledFor(): Message[] {
+    const p = this.part();
+    if (!this.scheduled.has(p.workspace.id)) this.scheduled.set(p.workspace.id, []);
+    return this.scheduled.get(p.workspace.id)!;
+  }
 
   async lookupContact(phone: string) {
     await this.tick();
+    const p = this.part();
     const e164 = lightNormalize(phone);
     if (!e164) return null;
-    const contact = seed.contacts.find((c) => c.phone === e164);
+    // Scoped to the current workspace on purpose: the same number in another
+    // workspace is a different contact.
+    const contact = p.contacts.find((c) => c.phone === e164);
     return contact ? structuredClone(contact) : null;
   }
 
   async composeSend(input: {
-    channelId: string;
     to: string;
     name?: string;
     body: string;
@@ -811,12 +969,13 @@ export class MockApiClient implements ApiClient {
     scheduledAt?: string;
   }) {
     await this.tick();
+    const p = this.part();
     // Light check for the mock (strict libphonenumber validation lands with the
     // real import in Part 2 — it rejects the fictional 555 seed numbers).
     const e164 = lightNormalize(input.to);
     if (!e164) throw new ApiError(400, "Enter a valid phone number (with country code).");
 
-    const existing = seed.contacts.find((c) => c.phone === e164);
+    const existing = p.contacts.find((c) => c.phone === e164);
     // Refuse opted-out and blocked numbers before anything else runs.
     if (existing?.optedOut) {
       throw new ApiError(403, `${e164} replied STOP — opted-out numbers can never be messaged.`);
@@ -829,6 +988,7 @@ export class MockApiClient implements ApiClient {
     if (!contact) {
       contact = {
         id: `c-${Date.now()}`,
+        workspaceId: p.workspace.id,
         phone: e164,
         firstName: input.name?.split(" ")[0] ?? null,
         lastName: input.name?.split(" ").slice(1).join(" ") || null,
@@ -844,15 +1004,15 @@ export class MockApiClient implements ApiClient {
         listIds: [],
         createdAt: new Date().toISOString(),
       };
-      seed.contacts.push(contact);
+      p.contacts.push(contact);
     }
 
     const me = this.me();
     const message: Message = {
       id: `m-cmp-${this.messageSeq++}`,
+      workspaceId: p.workspace.id,
       conversationId: null,
       to: e164,
-      channelId: input.channelId,
       direction: "OUTBOUND",
       status: "QUEUED",
       body: input.body,
@@ -864,48 +1024,35 @@ export class MockApiClient implements ApiClient {
       scheduledAt: input.scheduledAt ?? null,
       createdAt: new Date().toISOString(),
     };
-    seed.messages.push(message);
+    this.pushMessage(p, message);
 
     if (input.scheduledAt) {
-      this.scheduled.push(message);
+      this.scheduledFor().push(message);
     } else {
-      this.sent.push(message);
-      const id = message.id;
-      setTimeout(() => {
-        message.status = "SENT";
-        this.emit({ type: "status", conversationId: `cmp:${id}` });
-      }, 1200);
-      setTimeout(() => {
-        message.status = Math.random() < 0.9 ? "DELIVERED" : "UNDELIVERED";
-        if (message.status === "UNDELIVERED") {
-          message.errorCode = "30003";
-          message.errorMessage = "Phone unreachable";
-        }
-        this.emit({ type: "status", conversationId: `cmp:${id}` });
-      }, 3000);
+      this.sentFor().push(message);
+      this.deliveryPipeline(message, p.workspace.id);
     }
     return structuredClone(message);
   }
 
   async listSent() {
     await this.tick();
-    return structuredClone(
-      [...this.sent].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
-    );
+    return structuredClone([...this.sentFor()].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));
   }
 
   async listScheduled() {
     await this.tick();
     return structuredClone(
-      [...this.scheduled].sort((a, b) => ((a.scheduledAt ?? "") < (b.scheduledAt ?? "") ? -1 : 1)),
+      [...this.scheduledFor()].sort((a, b) => ((a.scheduledAt ?? "") < (b.scheduledAt ?? "") ? -1 : 1)),
     );
   }
 
   async cancelScheduled(id: string) {
     await this.tick();
-    this.scheduled = this.scheduled.filter((m) => m.id !== id);
-    const idx = seed.messages.findIndex((m) => m.id === id);
-    if (idx >= 0) seed.messages.splice(idx, 1);
+    const p = this.part();
+    this.scheduled.set(p.workspace.id, this.scheduledFor().filter((m) => m.id !== id));
+    const idx = p.messages.findIndex((m) => m.id === id);
+    if (idx >= 0) p.messages.splice(idx, 1);
   }
 
   async createTemplate(input: { title: string; body: string; folder?: string | null }) {
@@ -913,19 +1060,21 @@ export class MockApiClient implements ApiClient {
     if (!input.title.trim() || !input.body.trim()) {
       throw new ApiError(400, "Title and body are required.");
     }
+    const p = this.part();
     const template = {
       id: `t-${Date.now()}`,
+      workspaceId: p.workspace.id,
       title: input.title.trim(),
       body: input.body,
       folder: input.folder?.trim() || null,
     };
-    this.templates.push(template);
+    this.wsTemplates().push(template);
     return structuredClone(template);
   }
 
   async updateTemplate(id: string, patch: { title?: string; body?: string; folder?: string | null }) {
     await this.tick();
-    const template = this.templates.find((t) => t.id === id);
+    const template = this.wsTemplates().find((t) => t.id === id);
     if (!template) throw new ApiError(404, "Template not found.");
     if (patch.title !== undefined) template.title = patch.title.trim() || template.title;
     if (patch.body !== undefined) template.body = patch.body;
@@ -935,41 +1084,119 @@ export class MockApiClient implements ApiClient {
 
   async deleteTemplate(id: string) {
     await this.tick();
-    this.templates = this.templates.filter((t) => t.id !== id);
+    const templates = this.wsTemplates();
+    const idx = templates.findIndex((t) => t.id === id);
+    if (idx >= 0) templates.splice(idx, 1);
   }
 
   async listTemplates() {
     await this.tick();
-    return structuredClone(this.templates);
+    return structuredClone(this.wsTemplates());
+  }
+
+  // ---------- entities ----------
+
+  async listConversations(params: ListConversationsParams = {}) {
+    const p = this.part();
+    let rows = p.conversations.filter((c) =>
+      params.status ? c.status === params.status : c.status === "INBOX",
+    );
+    if (params.assignedToUserId) rows = rows.filter((c) => c.assignedToUserId === params.assignedToUserId);
+    if (params.search) {
+      const byId = new Map(p.contacts.map((c) => [c.id, c]));
+      rows = rows.filter((c) => {
+        const contact = byId.get(c.contactId);
+        return (
+          matchSearch(contact ? `${contact.firstName} ${contact.lastName}` : null, params.search!) ||
+          matchSearch(c.lastMessagePreview, params.search!)
+        );
+      });
+    }
+    rows = [...rows].sort((a, b) => ((a.lastMessageAt ?? "") < (b.lastMessageAt ?? "") ? 1 : -1));
+    await this.tick();
+    return { items: structuredClone(rows), total: rows.length };
+  }
+
+  async getConversation(id: string) {
+    await this.tick();
+    const p = this.part();
+    const conversation = p.conversations.find((c) => c.id === id);
+    if (!conversation) return null;
+    const contact = p.contacts.find((c) => c.id === conversation.contactId)!;
+    const messages = p.messages
+      .filter((m) => m.conversationId === id)
+      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+    return structuredClone({ conversation, contact, messages });
+  }
+
+  async listContacts(params: ListContactsParams = {}) {
+    const p = this.part();
+    let rows = p.contacts;
+    if (params.listId) rows = rows.filter((c) => c.listIds.includes(params.listId!));
+    if (params.search) {
+      rows = rows.filter(
+        (c) =>
+          matchSearch(`${c.firstName ?? ""} ${c.lastName ?? ""}`, params.search!) ||
+          matchSearch(c.phone, params.search!),
+      );
+    }
+    await this.tick();
+    return { items: structuredClone(rows), total: rows.length };
+  }
+
+  async getContact(id: string) {
+    await this.tick();
+    const p = this.part();
+    const contact = p.contacts.find((c) => c.id === id);
+    if (!contact) return null;
+    return structuredClone({
+      contact,
+      notes: p.notes.filter((n) => n.contactId === id),
+      followUps: p.followUps.filter((f) => f.contactId === id),
+    });
   }
 
   async listBulkJobs() {
     await this.tick();
-    return structuredClone([...seed.bulkJobs].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));
+    const p = this.part();
+    return structuredClone([...p.bulkJobs].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));
   }
 
   async getBulkJob(id: string) {
     await this.tick();
-    const job = seed.bulkJobs.find((j) => j.id === id);
+    const p = this.part();
+    const job = p.bulkJobs.find((j) => j.id === id);
     if (!job) return null;
-    return structuredClone({ job, recipients: seed.bulkRecipients.filter((r) => r.jobId === id) });
+    return structuredClone({ job, recipients: p.bulkRecipients.filter((r) => r.jobId === id) });
   }
 
   async listAutoActions() {
     await this.tick();
-    return structuredClone(seed.autoActions);
+    return structuredClone(AUTO_ACTION_SEED);
   }
 
   async listInternalChat() {
     await this.tick();
-    return structuredClone([...seed.internalChat].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)));
+    const p = this.part();
+    return structuredClone([...p.internalChat].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)));
   }
 
   async getAdminStats(rangeDays: number) {
     await this.tick();
-    return structuredClone(seed.adminStats(rangeDays || 30));
+    const p = this.part();
+    return structuredClone(p.adminStats(rangeDays || 30));
   }
 }
+
+const AUTO_ACTION_SEED: AutoActionRule[] = [
+  { type: "AFTER_HOURS_REPLY", label: "After-hours auto reply", enabled: false, config: {} },
+  { type: "AUTO_ARCHIVE_ON_OPTOUT", label: "Auto archive on opt-out", enabled: true, config: {} },
+  { type: "BLOCK_ON_ERROR", label: "Block contact on error", enabled: true, config: {} },
+  { type: "BLOCK_ON_KEYWORD", label: "Block contact on keyword", enabled: false, config: {} },
+  { type: "MOVE_ON_REPLY", label: "Move contact on reply", enabled: false, config: {} },
+  { type: "FALLBACK_CHANNEL", label: "Fallback channel on error", enabled: false, config: {} },
+  { type: "RECURRING_MESSAGING", label: "Recurring messaging", enabled: false, config: {} },
+];
 
 function matchSearch(haystack: string | null, needle: string): boolean {
   return (haystack ?? "").toLowerCase().includes(needle.toLowerCase());

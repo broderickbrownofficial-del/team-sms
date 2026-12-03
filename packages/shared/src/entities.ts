@@ -9,6 +9,28 @@ export interface Paginated<T> {
   total: number;
 }
 
+// ---------- Workspaces ----------
+
+export type WorkspaceProvider = "TWILIO" | "TELNYX" | "SIGNALHOUSE";
+
+/**
+ * One workspace = one business account with exactly one sending number.
+ * The optional bulk Messaging Service is used only by Bulk messaging.
+ */
+export interface Workspace {
+  id: string;
+  name: string;
+  /** E.164 sending number, e.g. "+18776914284". */
+  number: string;
+  provider: WorkspaceProvider;
+  /** Twilio Messaging Service SID, bulk messaging only. */
+  bulkService?: string | null;
+  registrationStatus: RegistrationStatus;
+  status: "ACTIVE" | "PAUSED";
+  /** Set when listing for the switcher. */
+  unreadCount?: number;
+}
+
 // ---------- Team & access ----------
 
 export type UserStatus = "ACTIVE" | "DISABLED";
@@ -28,8 +50,10 @@ export interface User {
 
 export type MembershipStatus = "ACTIVE" | "INVITED" | "DISABLED";
 
+/** Role in ONE workspace; the (global) Owner sees all workspaces. */
 export interface Membership {
   id: string;
+  workspaceId: string;
   user: Pick<User, "id" | "email" | "displayName" | "photoUrl">;
   role: Role;
   status: MembershipStatus;
@@ -50,19 +74,10 @@ export interface Invite {
 }
 
 // ---------- Channels ----------
+// (Superseded by Workspaces — one number per workspace. Kept for the
+// provider-adapter layer in apps/api; the app UI no longer uses channels.)
 
 export type RegistrationStatus = "UNKNOWN" | "PENDING" | "VERIFIED" | "REJECTED";
-
-export interface Channel {
-  id: string;
-  name: string;
-  type: ChannelType;
-  /** E.164 sender number; null for a Messaging Service. */
-  number: string | null;
-  status: "ACTIVE" | "PAUSED";
-  registrationStatus: RegistrationStatus;
-  createdAt: string;
-}
 
 // ---------- Contacts ----------
 
@@ -70,6 +85,7 @@ export type ConsentSource = "IMPORT" | "INBOUND_TEXT" | "WEB_FORM" | "MANUAL" | 
 
 export interface Contact {
   id: string;
+  workspaceId: string;
   /** E.164, e.g. +15555550100 */
   phone: string;
   firstName: string | null;
@@ -91,6 +107,7 @@ export interface Contact {
 
 export interface ContactList {
   id: string;
+  workspaceId: string;
   name: string;
   contactCount: number;
   createdAt: string;
@@ -108,6 +125,7 @@ export interface SegmentConditions {
 
 export interface Segment {
   id: string;
+  workspaceId: string;
   name: string;
   filters: SegmentConditions;
   /** Set when listing: how many contacts match right now. */
@@ -121,8 +139,8 @@ export type ConversationStatus = "INBOX" | "ARCHIVED" | "TRASH";
 
 export interface Conversation {
   id: string;
+  workspaceId: string;
   contactId: string;
-  channelId: string;
   status: ConversationStatus;
   assignedToUserId: string | null;
   unreadCount: number;
@@ -145,11 +163,11 @@ export type MessageStatus =
 
 export interface Message {
   id: string;
+  workspaceId: string;
   /** Null for composed/bulk messages that were never tied to a thread. */
   conversationId: string | null;
   /** Recipient phone (E.164) for composed and bulk messages. */
   to: string | null;
-  channelId: string | null;
   direction: MessageDirection;
   status: MessageStatus;
   body: string;
@@ -167,6 +185,7 @@ export interface Message {
 
 export interface Note {
   id: string;
+  workspaceId: string;
   contactId: string;
   authorId: string | null;
   authorName: string | null;
@@ -178,6 +197,7 @@ export type FollowUpStatus = "PENDING" | "DONE";
 
 export interface FollowUp {
   id: string;
+  workspaceId: string;
   contactId: string;
   conversationId: string | null;
   ownerId: string;
@@ -192,6 +212,7 @@ export interface FollowUp {
 
 export interface Template {
   id: string;
+  workspaceId: string;
   title: string;
   body: string;
   folder: string | null;
@@ -218,6 +239,7 @@ export interface BulkJobCounts {
 
 export interface BulkJob {
   id: string;
+  workspaceId: string;
   name: string;
   channelId: string;
   body: string;
@@ -239,6 +261,7 @@ export type BulkRecipientStatus =
 
 export interface BulkJobRecipient {
   id: string;
+  workspaceId: string;
   jobId: string;
   contactId: string | null;
   phone: string;
@@ -270,6 +293,7 @@ export interface AutoActionRule {
 
 export interface InternalChatMessage {
   id: string;
+  workspaceId: string;
   authorId: string | null;
   authorName: string | null;
   body: string;
@@ -291,9 +315,9 @@ export interface AdminStats {
   perDay: Array<{ date: string; delivered: number; undelivered: number; failed: number }>;
   failures: Array<{ code: string; name: string; count: number }>;
   numbers: Array<{
-    channelId: string;
+    workspaceId: string;
     name: string;
-    number: string | null;
+    number: string;
     status: "ACTIVE" | "PAUSED";
     registrationStatus: RegistrationStatus;
     sent: number;
@@ -319,7 +343,7 @@ export interface AdminStats {
     contactId: string;
     phone: string;
     repliedText: string;
-    channelId: string;
+    workspaceId: string;
     bulkJobId: string | null;
     at: string;
   }>;

@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Paperclip, Search, Smile, X } from "lucide-react";
-import type { Channel, Contact, Message } from "@sms/shared";
+import type { Contact, Message } from "@sms/shared";
 import { analyzeSms } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
 import { COUNTRIES, buildE164 } from "@/lib/countries";
 import { hasPlaceholder, resolveTemplate } from "@/lib/template";
 import { relative } from "@/lib/time";
 import { useMe } from "@/components/shell/me-context";
+import { useWorkspace } from "@/components/shell/workspace-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,13 +32,12 @@ export function ComposeView() {
   const [tab, setTab] = useState<ComposeTab>("compose");
 
   // data
-  const [channels, setChannels] = useState<Channel[]>([]);
+  const { workspace } = useWorkspace();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [sent, setSent] = useState<Message[]>([]);
   const [scheduled, setScheduled] = useState<Message[]>([]);
 
   // form
-  const [channelId, setChannelId] = useState("");
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Contact | null>(null);
@@ -61,13 +61,6 @@ export function ComposeView() {
   }
 
   useEffect(() => {
-    getApiClient()
-      .listChannels()
-      .then((cs) => {
-        setChannels(cs);
-        setChannelId((cur) => cur || cs[0]?.id || "");
-      })
-      .catch(() => {});
     getApiClient()
       .listContacts()
       .then((r) => setContacts(r.items))
@@ -105,14 +98,13 @@ export function ComposeView() {
   const placeholderProblem = hasPlaceholder(body);
   const finalBody = signature && me?.signature ? `${body.trim()}\n${me.signature}` : body.trim();
   const canSendNow =
-    !refused && !!recipientPhone && body.trim() && !placeholderProblem && !!channelId;
+    !refused && !!recipientPhone && body.trim() && !placeholderProblem;
   const canSchedule = canSendNow && !!scheduleAt;
 
   function send(scheduledAt?: string) {
     if (!recipientPhone) return;
     getApiClient()
       .composeSend({
-        channelId,
         to: recipientPhone,
         name: mode === "new" ? newName || undefined : undefined,
         body: finalBody,
@@ -157,33 +149,6 @@ export function ComposeView() {
 
       {tab === "compose" ? (
         <div className="flex items-start gap-4">
-          {/* Channel picker */}
-          <section className="w-64 shrink-0 rounded-bubble border border-border-1 bg-panel">
-            <header className="flex h-11 items-center border-b border-border-1 px-3">
-              <h2 className="text-[13px] font-semibold">Sending channel</h2>
-            </header>
-            <div className="flex flex-col p-2">
-              {channels.map((ch) => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => setChannelId(ch.id)}
-                  className={`flex items-center gap-2.5 rounded-btn px-2.5 py-2 text-left transition-colors ${
-                    channelId === ch.id ? "bg-selected-row" : "hover:bg-cloud-grey"
-                  }`}
-                >
-                  <span className={`size-2 shrink-0 rounded-full ${channelId === ch.id ? "bg-blue-strong" : "bg-border-3"}`} />
-                  <span>
-                    <span className="block text-[13px] leading-4">{ch.name}</span>
-                    <span className="block font-mono text-[11px] leading-4 text-text-muted">
-                      {ch.number ?? "Messaging Service"}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
-
           {/* Form */}
           <section className="min-w-0 flex-1 rounded-bubble border border-border-1 bg-panel">
             <header className="flex h-11 items-center justify-between border-b border-border-1 px-3">
@@ -192,6 +157,10 @@ export function ComposeView() {
                 Sent messages →
               </button>
             </header>
+            <div className="border-b border-border-1 bg-cloud-grey/60 px-4 py-2 text-[12px] text-text-secondary">
+              From: <span className="font-mono text-charcoal">{workspace?.number ?? "—"}</span>
+              <span className="text-text-muted"> · {workspace?.name}</span>
+            </div>
             <div className="flex flex-col gap-3 p-4">
               {/* Recipient */}
               <div className="flex gap-2">
@@ -290,7 +259,7 @@ export function ComposeView() {
               ) : (
                 <div className="flex justify-end">
                   <div className="max-w-[75%] rounded-bubble border border-bubble-border bg-bubble px-3 py-2 text-[13px] leading-relaxed whitespace-pre-wrap">
-                    {resolveTemplate(body, { first_name: recipient?.firstName ?? null, customer_name: recipient ? `${recipient.firstName ?? ""} ${recipient.lastName ?? ""}`.trim() : null, business_name: "Team SMS" }) || "…"}
+                    {resolveTemplate(body, { first_name: recipient?.firstName ?? null, customer_name: recipient ? `${recipient.firstName ?? ""} ${recipient.lastName ?? ""}`.trim() : null, business_name: workspace?.name ?? "Team SMS" }) || "…"}
                     {signature && me?.signature ? <span className="mt-1 block text-text-muted italic">{me.signature}</span> : null}
                   </div>
                 </div>
