@@ -133,7 +133,11 @@ export type MessageStatus =
 
 export interface Message {
   id: string;
-  conversationId: string;
+  /** Null for composed/bulk messages that were never tied to a thread. */
+  conversationId: string | null;
+  /** Recipient phone (E.164) for composed and bulk messages. */
+  to: string | null;
+  channelId: string | null;
   direction: MessageDirection;
   status: MessageStatus;
   body: string;
@@ -142,6 +146,8 @@ export interface Message {
   mediaUrls: string[];
   errorCode: string | null;
   errorMessage: string | null;
+  /** Set while a message waits for its scheduled time; cancellable. */
+  scheduledAt: string | null;
   createdAt: string;
 }
 

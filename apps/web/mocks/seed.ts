@@ -169,6 +169,8 @@ function buildConversationsAndMessages(contacts: Contact[], users: User[]): { co
       messages.push({
         id: `m-${i + 1}-${m + 1}`,
         conversationId: convId,
+        to: contact.phone,
+        channelId: channel,
         direction: inbound ? "INBOUND" : "OUTBOUND",
         status,
         body,
@@ -177,6 +179,7 @@ function buildConversationsAndMessages(contacts: Contact[], users: User[]): { co
         mediaUrls: [],
         errorCode,
         errorMessage,
+        scheduledAt: null,
         createdAt: created.toISOString(),
       });
       if (!lastAt || created > lastAt) {
@@ -355,7 +358,7 @@ function buildAdminStats(
     const numbers = channels.map((ch) => {
       const row = { sent: 0, delivered: 0, failed: 0, undelivered: 0, lastActivityAt: null as string | null };
       for (const m of messages) {
-        if (m.direction !== "OUTBOUND" || convChannel.get(m.conversationId) !== ch.id) continue;
+        if (m.direction !== "OUTBOUND" || (m.conversationId ? convChannel.get(m.conversationId) : undefined) !== ch.id) continue;
         if (m.status === "DELIVERED") row.delivered++;
         else if (m.status === "FAILED") row.failed++;
         else if (m.status === "UNDELIVERED") row.undelivered++;

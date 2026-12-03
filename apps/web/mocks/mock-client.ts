@@ -101,6 +101,8 @@ export class MockApiClient implements ApiClient {
     seed.messages.push({
       id: `m-live-${this.messageSeq++}`,
       conversationId: conv.id,
+      to: contact?.phone ?? null,
+      channelId: conv.channelId,
       direction: "INBOUND",
       status: "RECEIVED",
       body,
@@ -109,6 +111,7 @@ export class MockApiClient implements ApiClient {
       mediaUrls: [],
       errorCode: null,
       errorMessage: null,
+      scheduledAt: null,
       createdAt: new Date().toISOString(),
     });
     conv.unreadCount += 1;
@@ -404,6 +407,9 @@ export class MockApiClient implements ApiClient {
     const message: Message = {
       id: `m-out-${this.messageSeq++}`,
       conversationId,
+      to: seed.contacts.find((c) => c.id === conv.contactId)?.phone ?? null,
+      channelId: conv.channelId,
+      scheduledAt: null,
       direction: "OUTBOUND",
       status: "QUEUED",
       body: input.body,
@@ -443,7 +449,7 @@ export class MockApiClient implements ApiClient {
     message.status = "QUEUED";
     message.errorCode = null;
     message.errorMessage = null;
-    const convId = message.conversationId;
+    const convId = message.conversationId ?? "";
     this.emit({ type: "status", conversationId: convId });
     setTimeout(() => {
       message.status = "SENT";
@@ -573,9 +579,158 @@ export class MockApiClient implements ApiClient {
     return structuredClone(seed.channels);
   }
 
+  // ---------- compose & templates ----------
+
+  private templates = seed.templates.map((t) => ({ ...t }));
+  private sent: Message[] = [];
+  private scheduled: Message[] = [];
+
+  async lookupContact(phone: string) {
+    await this.tick();
+    const e164 = lightNormalize(phone);
+    if (!e164) return null;
+    const contact = seed.contacts.find((c) => c.phone === e164);
+    return contact ? structuredClone(contact) : null;
+  }
+
+  async composeSend(input: {
+    channelId: string;
+    to: string;
+    name?: string;
+    body: string;
+    mediaUrls?: string[];
+    scheduledAt?: string;
+  }) {
+    await this.tick();
+    // Light check for the mock (strict libphonenumber validation lands with the
+    // real import in Part 2 — it rejects the fictional 555 seed numbers).
+    const e164 = lightNormalize(input.to);
+    if (!e164) throw new ApiError(400, "Enter a valid phone number (with country code).");
+
+    const existing = seed.contacts.find((c) => c.phone === e164);
+    // Refuse opted-out and blocked numbers before anything else runs.
+    if (existing?.optedOut) {
+      throw new ApiError(403, `${e164} replied STOP — opted-out numbers can never be messaged.`);
+    }
+    if (existing?.blocked) {
+      throw new ApiError(403, `${e164} is blocked. Unblock the contact first.`);
+    }
+
+    let contact = existing;
+    if (!contact) {
+      contact = {
+        id: `c-${Date.now()}`,
+        phone: e164,
+        firstName: input.name?.split(" ")[0] ?? null,
+        lastName: input.name?.split(" ").slice(1).join(" ") || null,
+        customFields: {},
+        tags: [],
+        blocked: false,
+        optedOut: false,
+        optedOutAt: null,
+        optOutKeyword: null,
+        consentSource: "MANUAL",
+        consentAt: new Date().toISOString(),
+        listIds: [],
+        createdAt: new Date().toISOString(),
+      };
+      seed.contacts.push(contact);
+    }
+
+    const me = this.me();
+    const message: Message = {
+      id: `m-cmp-${this.messageSeq++}`,
+      conversationId: null,
+      to: e164,
+      channelId: input.channelId,
+      direction: "OUTBOUND",
+      status: "QUEUED",
+      body: input.body,
+      senderUserId: me?.id ?? null,
+      senderName: me?.displayName ?? null,
+      mediaUrls: input.mediaUrls ?? [],
+      errorCode: null,
+      errorMessage: null,
+      scheduledAt: input.scheduledAt ?? null,
+      createdAt: new Date().toISOString(),
+    };
+    seed.messages.push(message);
+
+    if (input.scheduledAt) {
+      this.scheduled.push(message);
+    } else {
+      this.sent.push(message);
+      const id = message.id;
+      setTimeout(() => {
+        message.status = "SENT";
+        this.emit({ type: "status", conversationId: `cmp:${id}` });
+      }, 1200);
+      setTimeout(() => {
+        message.status = Math.random() < 0.9 ? "DELIVERED" : "UNDELIVERED";
+        if (message.status === "UNDELIVERED") {
+          message.errorCode = "30003";
+          message.errorMessage = "Phone unreachable";
+        }
+        this.emit({ type: "status", conversationId: `cmp:${id}` });
+      }, 3000);
+    }
+    return structuredClone(message);
+  }
+
+  async listSent() {
+    await this.tick();
+    return structuredClone(
+      [...this.sent].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
+    );
+  }
+
+  async listScheduled() {
+    await this.tick();
+    return structuredClone(
+      [...this.scheduled].sort((a, b) => ((a.scheduledAt ?? "") < (b.scheduledAt ?? "") ? -1 : 1)),
+    );
+  }
+
+  async cancelScheduled(id: string) {
+    await this.tick();
+    this.scheduled = this.scheduled.filter((m) => m.id !== id);
+    const idx = seed.messages.findIndex((m) => m.id === id);
+    if (idx >= 0) seed.messages.splice(idx, 1);
+  }
+
+  async createTemplate(input: { title: string; body: string; folder?: string | null }) {
+    await this.tick();
+    if (!input.title.trim() || !input.body.trim()) {
+      throw new ApiError(400, "Title and body are required.");
+    }
+    const template = {
+      id: `t-${Date.now()}`,
+      title: input.title.trim(),
+      body: input.body,
+      folder: input.folder?.trim() || null,
+    };
+    this.templates.push(template);
+    return structuredClone(template);
+  }
+
+  async updateTemplate(id: string, patch: { title?: string; body?: string; folder?: string | null }) {
+    await this.tick();
+    const template = this.templates.find((t) => t.id === id);
+    if (!template) throw new ApiError(404, "Template not found.");
+    if (patch.title !== undefined) template.title = patch.title.trim() || template.title;
+    if (patch.body !== undefined) template.body = patch.body;
+    if (patch.folder !== undefined) template.folder = patch.folder?.trim() || null;
+    return structuredClone(template);
+  }
+
+  async deleteTemplate(id: string) {
+    await this.tick();
+    this.templates = this.templates.filter((t) => t.id !== id);
+  }
+
   async listTemplates() {
     await this.tick();
-    return structuredClone(seed.templates);
+    return structuredClone(this.templates);
   }
 
   async listBulkJobs() {
@@ -608,4 +763,11 @@ export class MockApiClient implements ApiClient {
 
 function matchSearch(haystack: string | null, needle: string): boolean {
   return (haystack ?? "").toLowerCase().includes(needle.toLowerCase());
+}
+
+/** E.164-shaped or "dialcode + digits"; null when clearly invalid. */
+function lightNormalize(raw: string): string | null {
+  const value = raw.trim();
+  if (/^\+\d{8,15}$/.test(value)) return value;
+  return null;
 }

@@ -111,7 +111,26 @@ export interface ApiClient {
   ): Promise<{ contact: Contact; notes: Note[]; followUps: FollowUp[] } | null>;
 
   listChannels(): Promise<Channel[]>;
+
+  // Compose (SPEC › Compose and templates).
+  /** Find a contact by exact phone (E.164); null when unknown. */
+  lookupContact(phone: string): Promise<Contact | null>;
+  composeSend(input: {
+    channelId: string;
+    to: string;
+    name?: string;
+    body: string;
+    mediaUrls?: string[];
+    scheduledAt?: string;
+  }): Promise<Message>;
+  listSent(): Promise<Message[]>;
+  listScheduled(): Promise<Message[]>;
+  cancelScheduled(id: string): Promise<void>;
+
   listTemplates(): Promise<Template[]>;
+  createTemplate(input: { title: string; body: string; folder?: string | null }): Promise<Template>;
+  updateTemplate(id: string, patch: { title?: string; body?: string; folder?: string | null }): Promise<Template>;
+  deleteTemplate(id: string): Promise<void>;
 
   listBulkJobs(): Promise<BulkJob[]>;
   getBulkJob(id: string): Promise<{ job: BulkJob; recipients: BulkJobRecipient[] } | null>;
