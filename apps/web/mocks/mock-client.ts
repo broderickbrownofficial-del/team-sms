@@ -1,7 +1,21 @@
 import { sleep, mulberry32 } from "./util";
 import { seed } from "./seed";
-import type { Invite, Membership, Role } from "@sms/shared";
-import { ApiError, type ApiClient, type ListContactsParams, type ListConversationsParams } from "../lib/api/types";
+import type {
+  ConversationStatus,
+  FollowUp,
+  Invite,
+  Membership,
+  Message,
+  Note,
+  Role,
+} from "@sms/shared";
+import {
+  ApiError,
+  type ApiClient,
+  type IncomingEvent,
+  type ListContactsParams,
+  type ListConversationsParams,
+} from "../lib/api/types";
 
 /** Chance a read call "fails" so loading and error states get exercised. */
 export let FAKE_ERROR_RATE = 0.04;
@@ -55,10 +69,62 @@ export class MockApiClient implements ApiClient {
   private codes = new Map<string, { code: string; expiresAt: number }>();
   private failedAttempts = 0;
   private lockedUntil = 0;
+  private incomingHandlers = new Set<(e: IncomingEvent) => void>();
+  private liveTimer: ReturnType<typeof setInterval> | null = null;
+  private liveIndex = 0;
+  private messageSeq = 10_000;
 
-  private async tick() {
+  constructor() {
+    // Fake-live: every 20s a new inbound message lands so unread dots and
+    // toasts move. Browser only — never during prerender.
+    if (typeof window !== "undefined") {
+      this.liveTimer = setInterval(() => this.simulateInbound(), 20_000);
+    }
+  }
+
+  private emit(event: IncomingEvent) {
+    for (const h of this.incomingHandlers) h(event);
+  }
+
+  private simulateInbound() {
+    const inbox = seed.conversations.filter((c) => c.status === "INBOX");
+    if (inbox.length === 0) return;
+    const conv = inbox[this.liveIndex++ % inbox.length];
+    const contact = seed.contacts.find((c) => c.id === conv.contactId);
+    const bodies = [
+      "Following up — can you confirm?",
+      "Sorry, saw this late. Yes please!",
+      "One more question about this…",
+      "Thanks, that all makes sense.",
+    ];
+    const body = bodies[this.liveIndex % bodies.length];
+    seed.messages.push({
+      id: `m-live-${this.messageSeq++}`,
+      conversationId: conv.id,
+      direction: "INBOUND",
+      status: "RECEIVED",
+      body,
+      senderUserId: null,
+      senderName: null,
+      mediaUrls: [],
+      errorCode: null,
+      errorMessage: null,
+      createdAt: new Date().toISOString(),
+    });
+    conv.unreadCount += 1;
+    conv.lastMessageAt = new Date().toISOString();
+    conv.lastMessagePreview = body;
+    this.emit({ type: "incoming", conversationId: conv.id, contactName: contact ? `${contact.firstName} ${contact.lastName}`.trim() : undefined, body });
+  }
+
+  onIncoming(handler: (event: IncomingEvent) => void) {
+    this.incomingHandlers.add(handler);
+    return () => this.incomingHandlers.delete(handler);
+  }
+
+  private async tick(simulateErrors = true) {
     await sleep(120 + Math.random() * 260);
-    if (Math.random() < FAKE_ERROR_RATE) {
+    if (simulateErrors && Math.random() < FAKE_ERROR_RATE) {
       throw new ApiError(503, "Simulated network error from the mock client");
     }
   }
@@ -92,7 +158,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async getMe() {
-    await this.tick();
+    await this.tick(false);
     const me = this.me();
     return this.signedIn && me ? { ...me } : null;
   }
@@ -172,6 +238,7 @@ export class MockApiClient implements ApiClient {
       photoUrl: null,
       role: invite.role,
       status: "ACTIVE",
+      signature: null,
       lastSignInAt: null,
       createdAt: new Date().toISOString(),
     });
@@ -320,6 +387,126 @@ export class MockApiClient implements ApiClient {
     await sleep(80);
     const me = this.me();
     if (me) me.role = role;
+  }
+
+  // ---------- inbox actions ----------
+
+  private findConversation(id: string) {
+    const conv = seed.conversations.find((c) => c.id === id);
+    if (!conv) throw new ApiError(404, "Conversation not found.");
+    return conv;
+  }
+
+  async sendMessage(conversationId: string, input: { body: string; mediaUrls?: string[]; autoArchive?: boolean }) {
+    await this.tick();
+    const conv = this.findConversation(conversationId);
+    const me = this.me();
+    const message: Message = {
+      id: `m-out-${this.messageSeq++}`,
+      conversationId,
+      direction: "OUTBOUND",
+      status: "QUEUED",
+      body: input.body,
+      senderUserId: me?.id ?? null,
+      senderName: me?.displayName ?? null,
+      mediaUrls: input.mediaUrls ?? [],
+      errorCode: null,
+      errorMessage: null,
+      createdAt: new Date().toISOString(),
+    };
+    seed.messages.push(message);
+    conv.unreadCount = 0;
+    conv.lastMessageAt = message.createdAt;
+    conv.lastMessagePreview = input.body;
+    if (input.autoArchive) conv.status = "ARCHIVED";
+
+    // Mock delivery pipeline: QUEUED → SENT → DELIVERED (or UNDELIVERED).
+    setTimeout(() => {
+      message.status = "SENT";
+      this.emit({ type: "status", conversationId });
+    }, 1200);
+    setTimeout(() => {
+      message.status = Math.random() < 0.9 ? "DELIVERED" : "UNDELIVERED";
+      if (message.status === "UNDELIVERED") {
+        message.errorCode = "30003";
+        message.errorMessage = "Phone unreachable";
+      }
+      this.emit({ type: "status", conversationId });
+    }, 3000);
+    return structuredClone(message);
+  }
+
+  async retryMessage(messageId: string) {
+    await this.tick();
+    const message = seed.messages.find((m) => m.id === messageId);
+    if (!message) throw new ApiError(404, "Message not found.");
+    message.status = "QUEUED";
+    message.errorCode = null;
+    message.errorMessage = null;
+    const convId = message.conversationId;
+    this.emit({ type: "status", conversationId: convId });
+    setTimeout(() => {
+      message.status = "SENT";
+      this.emit({ type: "status", conversationId: convId });
+    }, 1200);
+    setTimeout(() => {
+      message.status = "DELIVERED";
+      this.emit({ type: "status", conversationId: convId });
+    }, 3000);
+  }
+
+  async updateConversationStatus(id: string, status: ConversationStatus) {
+    await this.tick();
+    const conv = this.findConversation(id);
+    conv.status = status;
+    conv.unreadCount = 0;
+    if (status === "ARCHIVED") conv.archivedAt = new Date().toISOString();
+    if (status === "TRASH") conv.trashedAt = new Date().toISOString();
+  }
+
+  async assignConversation(id: string, userId: string | null) {
+    await this.tick();
+    this.findConversation(id).assignedToUserId = userId;
+  }
+
+  async toggleContactBlock(contactId: string) {
+    await this.tick();
+    const contact = seed.contacts.find((c) => c.id === contactId);
+    if (!contact) throw new ApiError(404, "Contact not found.");
+    contact.blocked = !contact.blocked;
+  }
+
+  async addNote(contactId: string, body: string) {
+    await this.tick();
+    const me = this.me();
+    const note: Note = {
+      id: `n-${Date.now()}`,
+      contactId,
+      authorId: me?.id ?? null,
+      authorName: me?.displayName ?? null,
+      body,
+      createdAt: new Date().toISOString(),
+    };
+    seed.notes.push(note);
+    return structuredClone(note);
+  }
+
+  async addFollowUp(contactId: string, input: { note: string; dueAt: string }) {
+    await this.tick();
+    const me = this.me();
+    const followUp: FollowUp = {
+      id: `f-${Date.now()}`,
+      contactId,
+      conversationId: null,
+      ownerId: me?.id ?? "u-owner",
+      dueAt: input.dueAt,
+      note: input.note,
+      tags: [],
+      status: "PENDING",
+      createdAt: new Date().toISOString(),
+    };
+    seed.followUps.push(followUp);
+    return structuredClone(followUp);
   }
 
   // ---------- entities (unchanged) ----------

@@ -47,6 +47,14 @@ export interface SignInResult {
   codeHint: string;
 }
 
+/** Pushed by the mock's fake-live timer (later: Socket.IO). */
+export interface IncomingEvent {
+  type: "incoming" | "status";
+  conversationId: string;
+  contactName?: string;
+  body?: string;
+}
+
 /**
  * The one door between screens and data. Screens call this — never fetch().
  * The mock implementation (apps/web/mocks) returns seeded fake data with
@@ -82,6 +90,20 @@ export interface ApiClient {
   getConversation(
     id: string,
   ): Promise<{ conversation: Conversation; contact: Contact; messages: Message[] } | null>;
+
+  // Inbox actions.
+  sendMessage(
+    conversationId: string,
+    input: { body: string; mediaUrls?: string[]; autoArchive?: boolean },
+  ): Promise<Message>;
+  retryMessage(messageId: string): Promise<void>;
+  updateConversationStatus(id: string, status: ConversationStatus): Promise<void>;
+  assignConversation(id: string, userId: string | null): Promise<void>;
+  toggleContactBlock(contactId: string): Promise<void>;
+  addNote(contactId: string, body: string): Promise<Note>;
+  addFollowUp(contactId: string, input: { note: string; dueAt: string }): Promise<FollowUp>;
+  /** Subscribe to fake-live updates; returns an unsubscribe function. */
+  onIncoming(handler: (event: IncomingEvent) => void): () => void;
 
   listContacts(params?: ListContactsParams): Promise<Paginated<Contact>>;
   getContact(

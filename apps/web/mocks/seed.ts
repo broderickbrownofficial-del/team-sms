@@ -60,6 +60,7 @@ function buildUsers(): User[] {
     ...b,
     photoUrl: null,
     status: "ACTIVE" as const,
+    signature: b.role === "OWNER" ? "— Mike · Team SMS" : `— ${b.displayName.split(" ")[0]} · Team SMS`,
     lastSignInAt: minutesAgo(mulberry32(7 + i), 60 * (i + 1)).toISOString(),
     createdAt: new Date(Date.now() - (90 - i) * 86_400_000).toISOString(),
   }));
@@ -192,6 +193,8 @@ function buildConversationsAndMessages(contacts: Contact[], users: User[]): { co
       assignedToUserId: assigned,
       unreadCount: i % 5 === 0 ? 1 + Math.floor(rng() * 2) : 0,
       lastMessageAt: lastAt?.toISOString() ?? null,
+      archivedAt: statuses[i] === "ARCHIVED" ? minutesAgo(rng, 60 * 24).toISOString() : null,
+      trashedAt: statuses[i] === "TRASH" ? minutesAgo(rng, 60 * 24).toISOString() : null,
       lastMessagePreview: lastPreview,
       createdAt: minutesAgo(rng, 60 * 24 * (15 - i / 3)).toISOString(),
     });

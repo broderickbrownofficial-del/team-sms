@@ -20,6 +20,8 @@ export interface User {
   photoUrl: string | null;
   role: Role;
   status: UserStatus;
+  /** Auto-added to composed and replied messages (Settings › My profile). */
+  signature: string | null;
   lastSignInAt: string | null;
   createdAt: string;
 }
@@ -114,6 +116,8 @@ export interface Conversation {
   unreadCount: number;
   lastMessageAt: string | null;
   lastMessagePreview: string | null;
+  archivedAt: string | null;
+  trashedAt: string | null;
   createdAt: string;
 }
 
