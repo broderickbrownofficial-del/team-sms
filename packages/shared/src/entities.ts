@@ -1,0 +1,304 @@
+import type { ChannelType } from "./provider";
+import type { Role } from "./roles";
+
+// Every entity and API payload shape lives here, so screens and (in Part 2)
+// the API share one contract. Timestamps are ISO strings.
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+}
+
+// ---------- Team & access ----------
+
+export type UserStatus = "ACTIVE" | "DISABLED";
+
+export interface User {
+  id: string;
+  email: string;
+  displayName: string;
+  photoUrl: string | null;
+  role: Role;
+  status: UserStatus;
+  lastSignInAt: string | null;
+  createdAt: string;
+}
+
+export type MembershipStatus = "ACTIVE" | "INVITED" | "DISABLED";
+
+export interface Membership {
+  id: string;
+  user: Pick<User, "id" | "email" | "displayName" | "photoUrl">;
+  role: Role;
+  status: MembershipStatus;
+  lastSignInAt: string | null;
+}
+
+export type InviteStatus = "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
+
+export interface Invite {
+  id: string;
+  email: string;
+  role: Role;
+  status: InviteStatus;
+  invitedByUserId: string | null;
+  invitedAt: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+}
+
+// ---------- Channels ----------
+
+export type RegistrationStatus = "UNKNOWN" | "PENDING" | "VERIFIED" | "REJECTED";
+
+export interface Channel {
+  id: string;
+  name: string;
+  type: ChannelType;
+  /** E.164 sender number; null for a Messaging Service. */
+  number: string | null;
+  status: "ACTIVE" | "PAUSED";
+  registrationStatus: RegistrationStatus;
+  createdAt: string;
+}
+
+// ---------- Contacts ----------
+
+export type ConsentSource = "IMPORT" | "INBOUND_TEXT" | "WEB_FORM" | "MANUAL" | "API" | null;
+
+export interface Contact {
+  id: string;
+  /** E.164, e.g. +15555550100 */
+  phone: string;
+  firstName: string | null;
+  lastName: string | null;
+  customFields: Record<string, string>;
+  tags: string[];
+  /** Our choice; reversible. */
+  blocked: boolean;
+  /** Replied STOP; can never be messaged in bulk. */
+  optedOut: boolean;
+  optedOutAt: string | null;
+  optOutKeyword: string | null;
+  consentSource: ConsentSource;
+  consentAt: string | null;
+  listIds: string[];
+  createdAt: string;
+}
+
+export interface ContactList {
+  id: string;
+  name: string;
+  contactCount: number;
+  createdAt: string;
+}
+
+export interface Segment {
+  id: string;
+  name: string;
+  /** Saved filter, e.g. { "tag": "dump truck", "state": "FL", "notMessagedInDays": 7 } */
+  filters: Record<string, unknown>;
+  createdAt: string;
+}
+
+// ---------- Conversations ----------
+
+export type ConversationStatus = "INBOX" | "ARCHIVED" | "TRASH";
+
+export interface Conversation {
+  id: string;
+  contactId: string;
+  channelId: string;
+  status: ConversationStatus;
+  assignedToUserId: string | null;
+  unreadCount: number;
+  lastMessageAt: string | null;
+  lastMessagePreview: string | null;
+  createdAt: string;
+}
+
+export type MessageDirection = "INBOUND" | "OUTBOUND";
+
+export type MessageStatus =
+  | "QUEUED"
+  | "SENT"
+  | "DELIVERED"
+  | "UNDELIVERED"
+  | "FAILED"
+  | "RECEIVED";
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  direction: MessageDirection;
+  status: MessageStatus;
+  body: string;
+  senderUserId: string | null;
+  senderName: string | null;
+  mediaUrls: string[];
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+// ---------- Contact panel ----------
+
+export interface Note {
+  id: string;
+  contactId: string;
+  authorId: string | null;
+  authorName: string | null;
+  body: string;
+  createdAt: string;
+}
+
+export type FollowUpStatus = "PENDING" | "DONE";
+
+export interface FollowUp {
+  id: string;
+  contactId: string;
+  conversationId: string | null;
+  ownerId: string;
+  dueAt: string;
+  note: string;
+  tags: string[];
+  status: FollowUpStatus;
+  createdAt: string;
+}
+
+// ---------- Templates ----------
+
+export interface Template {
+  id: string;
+  title: string;
+  body: string;
+  folder: string | null;
+}
+
+// ---------- Bulk messaging ----------
+
+export type BulkJobStatus =
+  | "DRAFT"
+  | "SCHEDULED"
+  | "RUNNING"
+  | "PAUSED"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "FAILED";
+
+export interface BulkJobCounts {
+  total: number;
+  sent: number;
+  delivered: number;
+  failed: number;
+  skipped: number;
+}
+
+export interface BulkJob {
+  id: string;
+  name: string;
+  channelId: string;
+  body: string;
+  status: BulkJobStatus;
+  scheduledAt: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  counts: BulkJobCounts;
+  createdAt: string;
+}
+
+export type BulkRecipientStatus =
+  | "QUEUED"
+  | "SENT"
+  | "DELIVERED"
+  | "UNDELIVERED"
+  | "FAILED"
+  | "SKIPPED";
+
+export interface BulkJobRecipient {
+  id: string;
+  jobId: string;
+  contactId: string | null;
+  phone: string;
+  status: BulkRecipientStatus;
+  sentAt: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+// ---------- Automation ----------
+
+export type AutoActionType =
+  | "AFTER_HOURS_REPLY"
+  | "AUTO_ARCHIVE_ON_OPTOUT"
+  | "BLOCK_ON_ERROR"
+  | "BLOCK_ON_KEYWORD"
+  | "MOVE_ON_REPLY"
+  | "FALLBACK_CHANNEL"
+  | "RECURRING_MESSAGING";
+
+export interface AutoActionRule {
+  type: AutoActionType;
+  label: string;
+  enabled: boolean;
+  config: Record<string, unknown>;
+}
+
+// ---------- Internal chat ----------
+
+export interface InternalChatMessage {
+  id: string;
+  authorId: string | null;
+  authorName: string | null;
+  body: string;
+  createdAt: string;
+}
+
+// ---------- Admin dashboard ----------
+
+export interface AdminStats {
+  range: { from: string; to: string; days: number };
+  totals: {
+    sent: number;
+    delivered: number;
+    failed: number;
+    undelivered: number;
+    optOuts: number;
+    replies: number;
+  };
+  perDay: Array<{ date: string; delivered: number; undelivered: number; failed: number }>;
+  failures: Array<{ code: string; name: string; count: number }>;
+  numbers: Array<{
+    channelId: string;
+    name: string;
+    number: string | null;
+    status: "ACTIVE" | "PAUSED";
+    registrationStatus: RegistrationStatus;
+    sent: number;
+    delivered: number;
+    failed: number;
+    undelivered: number;
+    optOuts: number;
+    lastActivityAt: string | null;
+  }>;
+  team: Array<{
+    userId: string;
+    displayName: string;
+    role: Role;
+    status: MembershipStatus;
+    sent: number;
+    delivered: number;
+    failed: number;
+    optOuts: number;
+    repliesHandled: number;
+    lastSignInAt: string | null;
+  }>;
+  recentOptOuts: Array<{
+    contactId: string;
+    phone: string;
+    repliedText: string;
+    channelId: string;
+    bulkJobId: string | null;
+    at: string;
+  }>;
+}

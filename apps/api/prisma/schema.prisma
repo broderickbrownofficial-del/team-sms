@@ -1,0 +1,585 @@
+// Private Team SMS Platform — database schema
+// See docs/SPEC.md. Numbers are stored E.164; statuses never move backwards.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Team & access ----------
+
+enum Role {
+  OWNER
+  ADMIN
+  USER
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String?
+  displayName  String
+  photoUrl     String?
+  role         Role       @default(USER)
+  status       UserStatus @default(ACTIVE)
+  signature    String?
+  preferences  Json       @default("{}")
+  lastSignInAt DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  invitesInvited   Invite[]          @relation("Inviter")
+  sessions         Session[]
+  channels         ChannelUser[]
+  conversations    Conversation[]    @relation("AssignedConversations")
+  messages         Message[]
+  notes            Note[]
+  followUps        FollowUp[]
+  bulkJobs         BulkJob[]
+  templates        Template[]
+  apiKeys          ApiKey[]
+  auditLogs        AuditLog[]
+  internalMessages InternalMessage[]
+}
+
+model Session {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenHash  String   @unique
+  ip         String?
+  userAgent  String?
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Invite {
+  id          String       @id @default(uuid())
+  email       String
+  role        Role         @default(USER)
+  tokenHash   String       @unique
+  status      InviteStatus @default(PENDING)
+  invitedById String?
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime     @default(now())
+  invitedBy   User?        @relation("Inviter", fields: [invitedById], references: [id])
+
+  @@index([email])
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+model EmailCode {
+  id        String    @id @default(uuid())
+  email     String
+  codeHash  String
+  purpose   String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([email, purpose])
+}
+
+// ---------- Channels ----------
+
+enum ChannelType {
+  FAKE
+  TWILIO_NUMBER
+  TWILIO_MESSAGING_SERVICE
+  TELNYX
+}
+
+enum ChannelStatus {
+  ACTIVE
+  PAUSED
+}
+
+enum RegistrationStatus {
+  UNKNOWN
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model Channel {
+  id                 String             @id @default(uuid())
+  type               ChannelType
+  name               String
+  status             ChannelStatus      @default(ACTIVE)
+  // AES-256-GCM ciphertext; the key lives outside the database.
+  credentialsEnc     String?
+  // from number, messagingServiceSid, send rate, ...
+  config             Json               @default("{}")
+  registrationStatus RegistrationStatus @default(UNKNOWN)
+  lastInboundAt      DateTime?
+  lastDeliveryAt     DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  users         ChannelUser[]
+  conversations Conversation[]
+  bulkJobs      BulkJob[]
+  optOutEvents  OptOutEvent[]
+  rawEvents     RawProviderEvent[]
+  dailyStats    DailyStat[]
+}
+
+model ChannelUser {
+  channelId  String
+  userId     String
+  assignedAt DateTime @default(now())
+  channel    Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([channelId, userId])
+}
+
+// ---------- Contacts ----------
+
+enum ConsentSource {
+  IMPORT
+  INBOUND_TEXT
+  WEB_FORM
+  MANUAL
+  API
+}
+
+model Contact {
+  id            String         @id @default(uuid())
+  phone         String         @unique
+  firstName     String?
+  lastName      String?
+  customFields  Json           @default("{}")
+  tags          String[]       @default([])
+  blocked       Boolean        @default(false)
+  blockedAt     DateTime?
+  optedOutAt    DateTime?
+  optOutKeyword String?
+  consentSource ConsentSource?
+  consentAt     DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  lists          ContactListEntry[]
+  conversations  Conversation[]
+  notes          Note[]
+  followUps      FollowUp[]
+  optOutEvents   OptOutEvent[]
+  consentRecords ConsentRecord[]
+  bulkRecipients BulkRecipient[]
+}
+
+model List {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  entries ContactListEntry[]
+
+  @@index([name])
+}
+
+model ContactListEntry {
+  contactId String
+  listId    String
+  addedAt   DateTime @default(now())
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  list      List     @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@id([contactId, listId])
+  @@index([listId])
+}
+
+/// Segments are saved filters, e.g. { "tag": "dump truck", "state": "FL", "notMessagedInDays": 7 }
+model Segment {
+  id        String   @id @default(uuid())
+  name      String
+  filters   Json
+  createdAt DateTime @default(now())
+
+  @@index([name])
+}
+
+// ---------- Conversations ----------
+
+enum ConversationStatus {
+  INBOX
+  ARCHIVED
+  TRASH
+}
+
+model Conversation {
+  id            String             @id @default(uuid())
+  contactId     String
+  channelId     String
+  status        ConversationStatus @default(INBOX)
+  assignedToId  String?
+  unreadCount   Int                @default(0)
+  lastMessageAt DateTime?
+  archivedAt    DateTime?
+  trashedAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  contact    Contact    @relation(fields: [contactId], references: [id])
+  channel    Channel    @relation(fields: [channelId], references: [id])
+  assignedTo User?      @relation("AssignedConversations", fields: [assignedToId], references: [id])
+  messages   Message[]
+  followUps  FollowUp[]
+
+  @@index([status, lastMessageAt(sort: Desc)])
+  @@index([contactId])
+  @@index([channelId])
+  @@index([assignedToId])
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageStatus {
+  QUEUED
+  SCHEDULED
+  SENT
+  DELIVERED
+  UNDELIVERED
+  FAILED
+  RECEIVED
+}
+
+model Message {
+  id             String           @id @default(uuid())
+  conversationId String
+  direction      MessageDirection
+  status         MessageStatus    @default(QUEUED)
+  body           String
+  media          Json?
+  senderUserId   String?
+  senderName     String?
+  providerSid    String?
+  errorCode      String?
+  errorMessage   String?
+  /// Unique key that makes retries and crashes safe (no double sends).
+  idempotencyKey String?          @unique
+  scheduledAt    DateTime?
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  bulkJobId      String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User?        @relation(fields: [senderUserId], references: [id])
+  bulkJob      BulkJob?     @relation(fields: [bulkJobId], references: [id])
+
+  @@index([conversationId, createdAt])
+  @@index([providerSid])
+  @@index([status])
+  @@index([bulkJobId])
+}
+
+// ---------- Templates ----------
+
+enum TemplateEditPermission {
+  ALL
+  ADMINS_ONLY
+}
+
+model Template {
+  id             String                 @id @default(uuid())
+  title          String
+  body           String
+  folder         String?
+  editPermission TemplateEditPermission @default(ALL)
+  createdById    String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  createdBy User? @relation(fields: [createdById], references: [id])
+
+  @@index([folder])
+}
+
+// ---------- Bulk messaging ----------
+
+enum BulkJobStatus {
+  DRAFT
+  SCHEDULED
+  RUNNING
+  PAUSED
+  COMPLETED
+  CANCELLED
+  FAILED
+}
+
+enum BulkRecipientStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  UNDELIVERED
+  FAILED
+  SKIPPED
+}
+
+model BulkJob {
+  id          String        @id @default(uuid())
+  name        String?
+  channelId   String
+  body        String
+  media       Json?
+  status      BulkJobStatus @default(DRAFT)
+  /// throttle rate, dedupe options, quiet hours snapshot, ...
+  config      Json          @default("{}")
+  scheduledAt DateTime?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  total       Int           @default(0)
+  sentCount   Int           @default(0)
+  delivered   Int           @default(0)
+  failed      Int           @default(0)
+  skipped     Int           @default(0)
+  createdById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  channel    Channel         @relation(fields: [channelId], references: [id])
+  createdBy  User?           @relation(fields: [createdById], references: [id])
+  recipients BulkRecipient[]
+  messages   Message[]
+
+  @@index([status])
+}
+
+model BulkRecipient {
+  id           String              @id @default(uuid())
+  jobId        String
+  contactId    String?
+  phone        String
+  renderedBody String?
+  status       BulkRecipientStatus @default(QUEUED)
+  providerSid  String?
+  errorCode    String?
+  errorMessage String?
+  sentAt       DateTime?
+  deliveredAt  DateTime?
+  createdAt    DateTime            @default(now())
+
+  job     BulkJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  contact Contact? @relation(fields: [contactId], references: [id])
+
+  @@unique([jobId, phone])
+  @@index([status])
+}
+
+// ---------- Contact panel ----------
+
+model Note {
+  id        String   @id @default(uuid())
+  contactId String
+  authorId  String?
+  body      String
+  /// User ids @mentioned in the note.
+  mentions  String[] @default([])
+  createdAt DateTime @default(now())
+
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  author  User?   @relation(fields: [authorId], references: [id])
+
+  @@index([contactId])
+}
+
+enum FollowUpStatus {
+  PENDING
+  DONE
+}
+
+model FollowUp {
+  id             String         @id @default(uuid())
+  contactId      String
+  conversationId String?
+  ownerId        String
+  dueAt          DateTime
+  note           String
+  tags           String[]       @default([])
+  status         FollowUpStatus @default(PENDING)
+  completedAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  contact      Contact?      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  owner        User          @relation(fields: [ownerId], references: [id])
+
+  @@index([ownerId, status, dueAt])
+  @@index([contactId])
+}
+
+// ---------- Compliance (required additions) ----------
+
+enum OptOutSource {
+  INBOUND_KEYWORD
+  IMPORT
+  MANUAL
+  WEB_FORM
+  API
+}
+
+model OptOutEvent {
+  id        String       @id @default(uuid())
+  contactId String
+  channelId String?
+  keyword   String
+  rawText   String?
+  source    OptOutSource
+  createdAt DateTime     @default(now())
+
+  contact Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  channel Channel? @relation(fields: [channelId], references: [id])
+
+  @@index([contactId])
+  @@index([createdAt])
+}
+
+model ConsentRecord {
+  id         String        @id @default(uuid())
+  contactId  String
+  source     ConsentSource
+  listId     String?
+  metadata   Json          @default("{}")
+  recordedAt DateTime      @default(now())
+
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId])
+}
+
+/// Raw webhook payloads are saved before processing; dedupeKey ignores duplicates.
+model RawProviderEvent {
+  id          String    @id @default(uuid())
+  channelId   String?
+  kind        String
+  dedupeKey   String    @unique
+  payload     Json
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  channel Channel? @relation(fields: [channelId], references: [id])
+}
+
+// ---------- Automation ----------
+
+enum AutoActionType {
+  AFTER_HOURS_REPLY
+  AUTO_ARCHIVE_ON_OPTOUT
+  BLOCK_ON_ERROR
+  BLOCK_ON_KEYWORD
+  MOVE_ON_REPLY
+  FALLBACK_CHANNEL
+  RECURRING_MESSAGING
+}
+
+model AutoAction {
+  id        String         @id @default(uuid())
+  type      AutoActionType @unique
+  enabled   Boolean        @default(false)
+  config    Json           @default("{}")
+  updatedAt DateTime       @updatedAt
+}
+
+// ---------- Platform ----------
+
+model ApiKey {
+  id          String    @id @default(uuid())
+  label       String?
+  /// Only the hash is stored; the full key is shown once, at creation.
+  keyHash     String    @unique
+  prefix      String?
+  disabledAt  DateTime?
+  lastUsedAt  DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  createdBy User? @relation(fields: [createdById], references: [id])
+}
+
+model OutgoingWebhook {
+  id        String   @id @default(uuid())
+  url       String
+  secret    String
+  events    String[] @default([])
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json     @default("{}")
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([createdAt])
+  @@index([action])
+}
+
+model InternalMessage {
+  id        String   @id @default(uuid())
+  authorId  String?
+  body      String
+  media     Json?
+  createdAt DateTime @default(now())
+
+  author User? @relation(fields: [authorId], references: [id])
+
+  @@index([createdAt])
+}
+
+model Settings {
+  id           Int      @id @default(1)
+  businessName String   @default("Our Team")
+  timezone     String   @default("Asia/Karachi")
+  config       Json     @default("{}")
+  updatedAt    DateTime @updatedAt
+}
+
+/// Pre-computed daily totals for the Admin dashboard; derived from message rows.
+model DailyStat {
+  id          String   @id @default(uuid())
+  date        DateTime @db.Date
+  channelId   String?
+  sent        Int      @default(0)
+  delivered   Int      @default(0)
+  undelivered Int      @default(0)
+  failed      Int      @default(0)
+  optOuts     Int      @default(0)
+  replies     Int      @default(0)
+
+  channel Channel? @relation(fields: [channelId], references: [id])
+
+  @@unique([date, channelId])
+}

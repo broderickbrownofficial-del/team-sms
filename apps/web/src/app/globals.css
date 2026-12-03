@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/*
+ * Design "Focus" — see docs/SPEC.md.
+ * Quiet light app, deep-black labelled sidebar, wide centred conversation.
+ */
+:root {
+  --deep-black: #090d14;
+  --charcoal: #171f2b;
+  --electric-blue: #1687ff;
+  --blue-strong: #0b6fd9;
+  --blue-soft: #5aa9ff;
+  --cloud-grey: #f1f4f8;
+  --white: #ffffff;
+  --border-1: #e1e6ed;
+  --border-2: #e8ecf1;
+  --border-3: #d9dfe7;
+  --text-secondary: #5d6878;
+  --text-muted: #7b8696;
+  --warning: #b4530b;
+  --error: #c9302c;
+  --bubble-outgoing: #dcebff;
+  --bubble-outgoing-border: #c6ddfb;
+  --selected-row: #eaf3ff;
+
+  --font-ui: Geist, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+}
+
+body {
+  background: var(--cloud-grey);
+  color: var(--charcoal);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}

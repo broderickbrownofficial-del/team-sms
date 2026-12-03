@@ -1,0 +1,51 @@
+import "dotenv/config";
+import { Worker, type Job } from "bullmq";
+import IORedis from "ioredis";
+import { QUEUES, type BulkJobData, type OutboundJobData } from "@sms/shared";
+
+/**
+ * Background worker in its own container, so bulk sends survive restarts and
+ * browser closes. Processors fill in as build steps land:
+ *   - outbound-messages: single sends (compose / auto actions)   [step 6-7]
+ *   - bulk-jobs: bulk send fan-out with throttling and pause     [step 8]
+ *   - email: notifications via SMTP/Mailpit                      [step 10]
+ */
+
+const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
+const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
+
+function log(queue: string, job: Job): void {
+  console.log(`[${new Date().toISOString()}] ${queue} job ${job.id} received:`, job.data);
+}
+
+new Worker<OutboundJobData>(
+  QUEUES.outbound,
+  async (job) => {
+    log(QUEUES.outbound, job);
+    // Step 6/7 will load the message row, resolve the channel's provider
+    // adapter, send with the idempotency key and record the provider SID.
+  },
+  { connection },
+);
+
+new Worker<BulkJobData>(
+  QUEUES.bulk,
+  async (job) => {
+    log(QUEUES.bulk, job);
+    // Step 8: iterate recipients, respect throttle + quiet hours, update
+    // per-recipient status, support pause/resume/cancel from the API.
+  },
+  { connection },
+);
+
+console.log("Worker connected to", redisUrl);
+console.log("Queues:", Object.values(QUEUES).join(", "));
+
+async function shutdown() {
+  console.log("Worker shutting down…");
+  await connection.quit();
+  process.exit(0);
+}
+
+process.on("SIGTERM", () => void shutdown());
+process.on("SIGINT", () => void shutdown());
