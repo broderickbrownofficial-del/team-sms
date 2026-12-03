@@ -237,13 +237,35 @@ export interface BulkJobCounts {
   skipped: number;
 }
 
+export interface BulkJobSchedule {
+  /** ISO time when null → send now. */
+  at: string | null;
+  /** Optional drip: N messages every X minutes. */
+  dripCount: number | null;
+  dripMinutes: number | null;
+  /** Delivery window in the contact's local time; 9 am–7 pm by default. */
+  windowStart: string | null;
+  windowEnd: string | null;
+  windowOff: boolean;
+}
+
+export interface BulkJobRemoved {
+  duplicates: number;
+  optedOut: number;
+  blocked: number;
+  invalid: number;
+}
+
 export interface BulkJob {
   id: string;
   workspaceId: string;
   name: string;
-  channelId: string;
+  /** Where the send goes out from. */
+  via: "NUMBER" | "BULK_SERVICE";
   body: string;
   status: BulkJobStatus;
+  schedule: BulkJobSchedule;
+  removed: BulkJobRemoved;
   scheduledAt: string | null;
   startedAt: string | null;
   finishedAt: string | null;

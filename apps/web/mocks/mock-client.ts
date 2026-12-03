@@ -1,8 +1,10 @@
 import { normalizePhone } from "@sms/shared";
 import type { AutoActionRule } from "@sms/shared";
+import { resolveTemplate } from "../src/lib/template";
 import { sleep, mulberry32 } from "./util";
 import { seed, type Partition } from "./seed";
 import type {
+  BulkJob,
   Contact,
   ContactList,
   ConversationStatus,
@@ -19,6 +21,7 @@ import type {
 import {
   ApiError,
   type ApiClient,
+  type BulkPreview,
   type ImportProgress,
   type ImportSummary,
   type IncomingEvent,
@@ -42,6 +45,25 @@ const WS_STORAGE_KEY = "current-workspace";
 
 interface InviteRow extends Invite {
   token: string;
+}
+
+/** BulkJob plus the live recipient rows. */
+interface BulkJobRow extends BulkJob {
+  recipients: Array<{
+    id: string;
+    workspaceId: string;
+    jobId: string;
+    contactId: string | null;
+    phone: string;
+    renderedBody: string | null;
+    status: "QUEUED" | "SENT" | "DELIVERED" | "UNDELIVERED" | "FAILED" | "SKIPPED";
+    providerSid: string | null;
+    errorCode: string | null;
+    errorMessage: string | null;
+    sentAt: string | null;
+    deliveredAt: string | null;
+    createdAt: string;
+  }>;
 }
 
 interface MembershipRow {
@@ -936,6 +958,228 @@ export class MockApiClient implements ApiClient {
     });
   }
 
+  // ---------- bulk messaging ----------
+
+  private newJobs = new Map<string, BulkJobRow[]>();
+  private jobTimers = new Map<string, ReturnType<typeof setInterval>>();
+  private bulkSeq = 1;
+
+  private wsJobs(): BulkJobRow[] {
+    const p = this.part();
+    if (!this.newJobs.has(p.workspace.id)) this.newJobs.set(p.workspace.id, []);
+    return this.newJobs.get(p.workspace.id)!;
+  }
+
+  private resolveSourceRecipients(input: {
+    source:
+      | { kind: "file"; rows: Array<{ name?: string; phone: string; custom?: Record<string, string> }> }
+      | { kind: "list"; listId: string }
+      | { kind: "segment"; segmentId: string };
+  }): Array<{ phone: string | null; name?: string; contactId: string | null }> {
+    const p = this.part();
+    if (input.source.kind === "file") {
+      return input.source.rows.map((r) => ({
+        phone: lightNormalize(r.phone),
+        name: r.name,
+        contactId: null,
+      }));
+    }
+    const src = input.source;
+    let pool: Contact[] = [];
+    if (src.kind === "list") {
+      pool = p.contacts.filter((c) => c.listIds.includes(src.listId));
+    } else if (src.kind === "segment") {
+      const seg = (this.segments.get(p.workspace.id) ?? []).find((s) => s.id === src.segmentId);
+      pool = seg ? p.contacts.filter((c) => this.matchesSegment(c, seg.filters)) : [];
+    }
+    return pool.map((c) => ({ phone: c.phone, name: `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim(), contactId: c.id }));
+  }
+
+  async previewBulkJob(input: {
+    source:
+      | { kind: "file"; rows: Array<{ name?: string; phone: string; custom?: Record<string, string> }> }
+      | { kind: "list"; listId: string }
+      | { kind: "segment"; segmentId: string };
+    duplicatesAllowed: boolean;
+  }): Promise<BulkPreview> {
+    await this.tick();
+    const p = this.part();
+    const raw = this.resolveSourceRecipients(input);
+    const removed = { duplicates: 0, optedOut: 0, blocked: 0, invalid: 0 };
+    const seen = new Set<string>();
+    const recipients: Array<{ phone: string; name?: string; contactId: string | null }> = [];
+    for (const r of raw) {
+      if (!r.phone) {
+        removed.invalid++;
+        continue;
+      }
+      const contact = r.contactId ? p.contacts.find((c) => c.id === r.contactId) : p.contacts.find((c) => c.phone === r.phone);
+      if (contact?.optedOut) {
+        removed.optedOut++;
+        continue;
+      }
+      if (contact?.blocked) {
+        removed.blocked++;
+        continue;
+      }
+      if (!input.duplicatesAllowed && seen.has(r.phone)) {
+        removed.duplicates++;
+        continue;
+      }
+      seen.add(r.phone);
+      recipients.push({ phone: r.phone, name: r.name, contactId: contact?.id ?? null });
+    }
+    return { rowsIn: raw.length, removed, finalCount: recipients.length, recipients };
+  }
+
+  async createBulkJob(input: {
+    name?: string;
+    via: "NUMBER" | "BULK_SERVICE";
+    body: string;
+    mediaUrls?: string[];
+    duplicatesAllowed: boolean;
+    schedule: { at: string | null; dripCount: number | null; dripMinutes: number | null; windowStart: string | null; windowEnd: string | null; windowOff: boolean };
+    recipients: Array<{ phone: string; name?: string }>;
+  }) {
+    await this.tick();
+    const p = this.part();
+    if (input.via === "BULK_SERVICE" && !p.workspace.bulkService) {
+      throw new ApiError(400, "This workspace has no bulk Messaging Service connected.");
+    }
+    const jobs = this.wsJobs();
+    const jobId = `job-new-${this.bulkSeq++}-${Date.now()}`;
+    const now = new Date().toISOString();
+    const job: BulkJobRow = {
+      id: jobId,
+      workspaceId: p.workspace.id,
+      name: input.name?.trim() || `Campaign ${new Date().toLocaleDateString()}`,
+      via: input.via,
+      body: input.body,
+      status: input.schedule.at ? "SCHEDULED" : "RUNNING",
+      schedule: { ...input.schedule },
+      removed: { duplicates: 0, optedOut: 0, blocked: 0, invalid: 0 },
+      scheduledAt: input.schedule.at,
+      startedAt: input.schedule.at ? null : now,
+      finishedAt: null,
+      counts: { total: 0, sent: 0, delivered: 0, failed: 0, skipped: 0 },
+      recipients: [],
+      createdAt: now,
+    };
+
+    const me = this.me();
+    for (const r of input.recipients) {
+      const contact = p.contacts.find((c) => c.phone === r.phone);
+      const rendered = contact
+        ? resolveTemplate(input.body, {
+            first_name: contact.firstName,
+            customer_name: `${contact.firstName ?? ""} ${contact.lastName ?? ""}`.trim(),
+            business_name: p.workspace.name,
+          })
+        : input.body;
+      job.counts.total++;
+      job.recipients.push({
+        id: `br-${jobId}-${job.counts.total}`,
+        workspaceId: p.workspace.id,
+        jobId,
+        contactId: contact?.id ?? null,
+        phone: r.phone,
+        renderedBody: rendered,
+        status: "QUEUED",
+        providerSid: null,
+        errorCode: null,
+        errorMessage: null,
+        sentAt: null,
+        deliveredAt: null,
+        createdAt: now,
+      });
+    }
+    void me;
+    void input.duplicatesAllowed;
+    jobs.unshift(job);
+    if (job.status === "RUNNING") this.startSimulation(job);
+    return structuredClone(job);
+  }
+
+  /** Compressed-time send simulation: batches advance every 400ms. */
+  private startSimulation(job: BulkJobRow) {
+    const existing = this.jobTimers.get(job.id);
+    if (existing) return;
+    // Compressed time: the whole run takes roughly 12 ticks (~8s) regardless
+    // of size, so pause/resume/cancel are demonstrable.
+    const batchSize = Math.max(5, Math.ceil(job.counts.total / 12));
+    const timer = setInterval(() => {
+      if (job.status !== "RUNNING") {
+        clearInterval(timer);
+        this.jobTimers.delete(job.id);
+        if (job.status === "COMPLETED") job.finishedAt = new Date().toISOString();
+        return;
+      }
+      const batch = job.recipients.filter((r) => r.status === "QUEUED").slice(0, batchSize);
+      if (batch.length === 0) {
+        job.status = "COMPLETED";
+        clearInterval(timer);
+        this.jobTimers.delete(job.id);
+        job.finishedAt = new Date().toISOString();
+        this.emit({ type: "status", conversationId: job.id });
+        return;
+      }
+      for (const r of batch) {
+        const roll = Math.random();
+        if (roll > 0.985) {
+          r.status = "FAILED";
+          r.errorCode = "30007";
+          r.errorMessage = "Filtered by carrier";
+        } else if (roll > 0.965) {
+          r.status = "UNDELIVERED";
+          r.errorCode = "30003";
+          r.errorMessage = "Phone unreachable";
+        } else {
+          r.status = "DELIVERED";
+          r.deliveredAt = new Date().toISOString();
+        }
+        r.sentAt = new Date().toISOString();
+        job.counts.sent++;
+        if (r.status === "DELIVERED") job.counts.delivered++;
+        else if (r.status === "FAILED") job.counts.failed++;
+      }
+      this.emit({ type: "status", conversationId: job.id });
+    }, 700);
+    this.jobTimers.set(job.id, timer);
+  }
+
+  async pauseBulkJob(id: string) {
+    await this.tick(false);
+    const job = this.wsJobs().find((j) => j.id === id);
+    if (!job || job.status !== "RUNNING") throw new ApiError(400, "Only a running campaign can be paused.");
+    job.status = "PAUSED";
+  }
+
+  async resumeBulkJob(id: string) {
+    await this.tick(false);
+    const job = this.wsJobs().find((j) => j.id === id);
+    if (!job) throw new ApiError(404, "Campaign not found.");
+    if (job.status === "PAUSED" || job.status === "SCHEDULED") {
+      job.status = "RUNNING";
+      if (!job.startedAt) job.startedAt = new Date().toISOString();
+      this.startSimulation(job);
+    }
+  }
+
+  async cancelBulkJob(id: string) {
+    await this.tick(false);
+    const job = this.wsJobs().find((j) => j.id === id);
+    if (!job || (job.status !== "RUNNING" && job.status !== "PAUSED" && job.status !== "SCHEDULED")) {
+      throw new ApiError(400, "Only queued or running campaigns can be cancelled.");
+    }
+    job.status = "CANCELLED";
+    job.finishedAt = new Date().toISOString();
+  }
+
+  async sendBulkTest(input: { body: string; to: string; mediaUrls?: string[] }) {
+    await this.tick();
+    await this.composeSend({ to: input.to, body: input.body, mediaUrls: input.mediaUrls ?? [] });
+  }
+
   // ---------- compose & templates ----------
 
   private sentFor(): Message[] {
@@ -1159,11 +1403,14 @@ export class MockApiClient implements ApiClient {
   async listBulkJobs() {
     await this.tick();
     const p = this.part();
-    return structuredClone([...p.bulkJobs].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));
+    const rows: BulkJob[] = [...this.wsJobs(), ...p.bulkJobs];
+    return structuredClone(rows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));
   }
 
   async getBulkJob(id: string) {
     await this.tick();
+    const seeded = this.wsJobs().find((j) => j.id === id);
+    if (seeded) return structuredClone({ job: seeded, recipients: seeded.recipients });
     const p = this.part();
     const job = p.bulkJobs.find((j) => j.id === id);
     if (!job) return null;

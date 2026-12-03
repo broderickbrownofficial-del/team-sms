@@ -71,6 +71,14 @@ export interface ImportSummary extends ImportProgress {
   finishedAt: string;
 }
 
+/** Review-step numbers for a bulk campaign (SPEC › review step). */
+export interface BulkPreview {
+  rowsIn: number;
+  removed: { duplicates: number; optedOut: number; blocked: number; invalid: number };
+  finalCount: number;
+  recipients: Array<{ phone: string; name?: string; contactId: string | null }>;
+}
+
 /**
  * The one door between screens and data. Screens call this — never fetch().
  * The mock implementation (apps/web/mocks) returns seeded fake data with
@@ -157,6 +165,36 @@ export interface ApiClient {
     rows: Array<{ name?: string; phone: string; custom?: Record<string, string> }>;
     onProgress?: (p: ImportProgress) => void;
   }): Promise<ImportSummary>;
+
+  // Bulk messaging (SPEC › Bulk messaging).
+  /** Dry-run: resolve the recipient source and count what gets removed. */
+  previewBulkJob(input: {
+    source:
+      | { kind: "file"; rows: Array<{ name?: string; phone: string; custom?: Record<string, string> }> }
+      | { kind: "list"; listId: string }
+      | { kind: "segment"; segmentId: string };
+    duplicatesAllowed: boolean;
+  }): Promise<BulkPreview>;
+  createBulkJob(input: {
+    name?: string;
+    via: "NUMBER" | "BULK_SERVICE";
+    body: string;
+    mediaUrls?: string[];
+    duplicatesAllowed: boolean;
+    schedule: {
+      at: string | null;
+      dripCount: number | null;
+      dripMinutes: number | null;
+      windowStart: string | null;
+      windowEnd: string | null;
+      windowOff: boolean;
+    };
+    recipients: Array<{ phone: string; name?: string }>;
+  }): Promise<BulkJob>;
+  pauseBulkJob(id: string): Promise<void>;
+  resumeBulkJob(id: string): Promise<void>;
+  cancelBulkJob(id: string): Promise<void>;
+  sendBulkTest(input: { body: string; mediaUrls?: string[]; to: string }): Promise<void>;
 
   // Compose (SPEC › Compose and templates).
   /** Find a contact by exact phone (E.164); null when unknown. */
