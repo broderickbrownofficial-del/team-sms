@@ -24,6 +24,10 @@ function matchSearch(haystack: string | null, needle: string): boolean {
 export class MockApiClient implements ApiClient {
   private rng = mulberry32(2026);
 
+  async getMe() {
+    return simulate(seed.users[0] ?? null);
+  }
+
   async listConversations(params: ListConversationsParams = {}) {
     let rows = seed.conversations.filter((c) =>
       params.status ? c.status === params.status : c.status === "INBOX",

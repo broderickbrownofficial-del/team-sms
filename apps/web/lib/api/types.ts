@@ -14,6 +14,7 @@ import type {
   Note,
   Paginated,
   Template,
+  User,
 } from "@sms/shared";
 
 /** Error shape every screen can rely on, mock and real alike. */
@@ -45,6 +46,9 @@ export interface ListContactsParams {
  * delays and occasional errors; Part 2 swaps in the real API client.
  */
 export interface ApiClient {
+  /** The signed-in user (mock: the Owner). Drives Admin visibility. */
+  getMe(): Promise<User | null>;
+
   listConversations(params?: ListConversationsParams): Promise<Paginated<Conversation>>;
   getConversation(
     id: string,

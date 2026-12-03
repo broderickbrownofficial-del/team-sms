@@ -1,0 +1,115 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import {
+  Archive,
+  ChartColumn,
+  Inbox,
+  MessagesSquare,
+  PenSquare,
+  PhoneCall,
+  Send,
+  Settings,
+  Trash2,
+  Users,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { can, type Permission, type Role } from "@sms/shared";
+import { getApiClient } from "@/lib/api/client";
+import { Avatar } from "@/components/ui/avatar";
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  permission?: Permission;
+  badge?: number;
+}
+
+export function Sidebar() {
+  const pathname = usePathname();
+  const [me, setMe] = useState<Role>("OWNER");
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    getApiClient()
+      .getMe()
+      .then((u) => u && setMe(u.role))
+      .catch(() => {});
+    getApiClient()
+      .listConversations()
+      .then((r) => setUnread(r.items.reduce((n, c) => n + c.unreadCount, 0)))
+      .catch(() => {});
+  }, []);
+
+  const items: NavItem[] = [
+    { href: "/inbox", label: "Inbox", icon: Inbox, badge: unread },
+    { href: "/archive", label: "Archive", icon: Archive },
+    { href: "/compose", label: "Compose", icon: PenSquare },
+    { href: "/bulk-messaging", label: "Bulk messaging", icon: Send, permission: "bulk.send" },
+    { href: "/bulk-calling", label: "Bulk calling", icon: PhoneCall, permission: "bulk.send" },
+    { href: "/auto-actions", label: "Auto actions", icon: Zap, permission: "settings.manage" },
+    { href: "/contacts", label: "Contacts", icon: Users },
+    { href: "/internal-chat", label: "Internal chat", icon: MessagesSquare },
+    { href: "/trash", label: "Trash", icon: Trash2 },
+    { href: "/admin", label: "Admin", icon: ChartColumn, permission: "admin.view" },
+  ];
+
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-y-0 left-0 z-30 flex w-[84px] flex-col items-center gap-0.5 overflow-y-auto bg-deep-black py-3"
+    >
+      <Link href="/inbox" aria-label="Home" className="mb-3 shrink-0">
+        <span className="block size-8 rounded-lg bg-electric-blue" />
+      </Link>
+
+      {items.map((item) => {
+        if (item.permission && !can(me, item.permission)) return null;
+        const active = pathname.startsWith(item.href);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            title={item.label}
+            aria-current={active ? "page" : undefined}
+            className={`relative flex w-[72px] shrink-0 flex-col items-center gap-0.5 rounded-sidebar py-2 transition-colors ${
+              active ? "bg-charcoal text-white" : "text-text-secondary hover:text-white"
+            }`}
+          >
+            <span className="relative">
+              <item.icon size={19} strokeWidth={1.7} className={active ? "text-blue-soft" : ""} />
+              {item.badge ? (
+                <span className="absolute -top-1.5 -right-2 min-w-4 rounded-full bg-electric-blue px-1 text-center font-mono text-[9px] leading-4 text-white">
+                  {item.badge > 9 ? "9+" : item.badge}
+                </span>
+              ) : null}
+            </span>
+            <span className="text-center text-[10px] leading-3">{item.label}</span>
+          </Link>
+        );
+      })}
+
+      <div className="flex-1" />
+
+      <Link
+        href="/settings"
+        title="Settings"
+        aria-current={pathname.startsWith("/settings") ? "page" : undefined}
+        className={`flex w-[72px] shrink-0 flex-col items-center gap-0.5 rounded-sidebar py-2 transition-colors ${
+          pathname.startsWith("/settings") ? "bg-charcoal text-white" : "text-text-secondary hover:text-white"
+        }`}
+      >
+        <Settings size={19} strokeWidth={1.7} className={pathname.startsWith("/settings") ? "text-blue-soft" : ""} />
+        <span className="text-center text-[10px] leading-3">Settings</span>
+      </Link>
+
+      <Link href="/settings/profile" title="My profile" className="mb-1 mt-2 shrink-0">
+        <Avatar name="Mike Owner" size="md" />
+      </Link>
+    </nav>
+  );
+}
