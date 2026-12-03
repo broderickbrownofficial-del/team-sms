@@ -17,9 +17,9 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { can, type Permission, type Role } from "@sms/shared";
+import { can, type Permission } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
-import { Avatar } from "@/components/ui/avatar";
+import { useMe } from "./me-context";
 
 interface NavItem {
   href: string;
@@ -31,14 +31,10 @@ interface NavItem {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const [me, setMe] = useState<Role>("OWNER");
+  const { me } = useMe();
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
-    getApiClient()
-      .getMe()
-      .then((u) => u && setMe(u.role))
-      .catch(() => {});
     getApiClient()
       .listConversations()
       .then((r) => setUnread(r.items.reduce((n, c) => n + c.unreadCount, 0)))
@@ -68,7 +64,7 @@ export function Sidebar() {
       </Link>
 
       {items.map((item) => {
-        if (item.permission && !can(me, item.permission)) return null;
+        if (item.permission && !can(me?.role ?? "AGENT", item.permission)) return null;
         const active = pathname.startsWith(item.href);
         return (
           <Link
@@ -107,9 +103,24 @@ export function Sidebar() {
         <span className="text-center text-[10px] leading-3">Settings</span>
       </Link>
 
-      <Link href="/settings/profile" title="My profile" className="mb-1 mt-2 shrink-0">
-        <Avatar name="Mike Owner" size="md" />
+      <Link href="/settings/profile" title="My profile" className="mb-1 mt-2">
+        <Avatar me={me} />
       </Link>
     </nav>
+  );
+}
+
+function Avatar({ me }: { me: ReturnType<typeof useMe>["me"] }) {
+  const name = me?.displayName ?? "Team member";
+  const initials = name
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+  return (
+    <span className="inline-flex size-8 items-center justify-center rounded-full bg-electric-blue/10 font-medium text-blue-soft">
+      {initials}
+    </span>
   );
 }

@@ -9,10 +9,12 @@ import type {
   ConversationStatus,
   FollowUp,
   InternalChatMessage,
+  Invite,
   Membership,
   Message,
   Note,
   Paginated,
+  Role,
   Template,
   User,
 } from "@sms/shared";
@@ -40,14 +42,41 @@ export interface ListContactsParams {
   search?: string;
 }
 
+/** Dev-only: the mock "emails" the sign-in code to the screen. */
+export interface SignInResult {
+  codeHint: string;
+}
+
 /**
  * The one door between screens and data. Screens call this — never fetch().
  * The mock implementation (apps/web/mocks) returns seeded fake data with
  * delays and occasional errors; Part 2 swaps in the real API client.
  */
 export interface ApiClient {
-  /** The signed-in user (mock: the Owner). Drives Admin visibility. */
+  /** The signed-in user, or null when signed out. */
   getMe(): Promise<User | null>;
+
+  // Access (docs/SPEC.md): invite-only, email code on every sign-in.
+  signIn(email: string, password: string): Promise<SignInResult>;
+  signInWithGoogle(email: string): Promise<SignInResult>;
+  verifySignInCode(email: string, code: string): Promise<void>;
+  signOut(): Promise<void>;
+  getInviteByToken(token: string): Promise<Pick<Invite, "email" | "role"> | null>;
+  acceptInvite(token: string, input: { password: string }): Promise<void>;
+
+  // Team (Settings › Team).
+  listTeam(): Promise<Membership[]>;
+  listInvites(): Promise<Invite[]>;
+  inviteMember(email: string, role: Role): Promise<Invite>;
+  resendInvite(id: string): Promise<void>;
+  cancelInvite(id: string): Promise<void>;
+  changeMemberRole(userId: string, role: Role): Promise<void>;
+  setMemberDisabled(userId: string, disabled: boolean): Promise<void>;
+  resetMemberPassword(userId: string): Promise<void>;
+  signOutMemberEverywhere(userId: string): Promise<void>;
+
+  /** Dev-only: pretend the current user has this role. */
+  devSetRole(role: Role): Promise<void>;
 
   listConversations(params?: ListConversationsParams): Promise<Paginated<Conversation>>;
   getConversation(
@@ -65,7 +94,6 @@ export interface ApiClient {
   listBulkJobs(): Promise<BulkJob[]>;
   getBulkJob(id: string): Promise<{ job: BulkJob; recipients: BulkJobRecipient[] } | null>;
 
-  listTeam(): Promise<Membership[]>;
   listAutoActions(): Promise<AutoActionRule[]>;
   listInternalChat(): Promise<InternalChatMessage[]>;
 
