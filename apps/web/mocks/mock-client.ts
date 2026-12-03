@@ -4,6 +4,8 @@ import { resolveTemplate } from "../src/lib/template";
 import { sleep, mulberry32 } from "./util";
 import { seed, type Partition } from "./seed";
 import type {
+  AutoActionLogEntry,
+  AutoActionType,
   BulkJob,
   Contact,
   ContactList,
@@ -16,6 +18,7 @@ import type {
   Role,
   Segment,
   SegmentConditions,
+  InternalChatMessage,
   Workspace,
 } from "@sms/shared";
 import {
@@ -548,7 +551,8 @@ export class MockApiClient implements ApiClient {
       this.emit({ type: "status", conversationId: workspaceId });
     }, 1200);
     setTimeout(() => {
-      message.status = Math.random() < 0.9 ? "DELIVERED" : "UNDELIVERED";
+      const roll = Math.random();
+      message.status = roll < 0.9 ? "DELIVERED" : "UNDELIVERED";
       if (message.status === "UNDELIVERED") {
         message.errorCode = "30003";
         message.errorMessage = "Phone unreachable";
@@ -668,6 +672,7 @@ export class MockApiClient implements ApiClient {
       note: input.note,
       tags: [],
       status: "PENDING",
+      completedAt: null,
       createdAt: new Date().toISOString(),
     };
     p.followUps.push(followUp);
@@ -723,6 +728,76 @@ export class MockApiClient implements ApiClient {
       contactName: contact ? `${contact.firstName} ${contact.lastName}`.trim() : undefined,
       body,
     });
+    this.fireInboundRules(p, conv.id, contact, body);
+  }
+
+  /** Auto actions run without an agent — evaluated on every inbound. */
+  private fireInboundRules(p: Partition, convId: string, contact: Contact | undefined, body: string) {
+    const rules = this.wsAutoActions();
+    const name = contact ? `${contact.firstName} ${contact.lastName}`.trim() : "contact";
+    const upper = body.trim().toUpperCase();
+
+    // STOP-type opt-outs are always on and cannot be switched off.
+    if (["STOP", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(upper) && contact) {
+      contact.optedOut = true;
+      contact.optedOutAt = new Date().toISOString();
+      contact.optOutKeyword = upper;
+      this.logAction("AUTO_ARCHIVE_ON_OPTOUT", `${name} opted out (replied ${upper}).`);
+      const archiveRule = rules.find((r) => r.type === "AUTO_ARCHIVE_ON_OPTOUT");
+      if (archiveRule?.enabled) {
+        const conv = p.conversations.find((c) => c.id === convId);
+        if (conv) {
+          conv.status = "ARCHIVED";
+          conv.archivedAt = new Date().toISOString();
+          this.logAction("AUTO_ARCHIVE_ON_OPTOUT", `Archived the conversation with ${name}.`);
+        }
+      }
+      return;
+    }
+
+    const keywordRule = rules.find((r) => r.type === "BLOCK_ON_KEYWORD");
+    const keywords = ((keywordRule?.config.keywords as string[] | undefined) ?? []).map((k) => k.toUpperCase());
+    const hit = keywords.find((k) => upper.includes(k.toUpperCase()));
+    if (keywordRule?.enabled && hit && contact) {
+      contact.blocked = true;
+      contact.blockedAt = new Date().toISOString();
+      this.logAction("BLOCK_ON_KEYWORD", `Blocked ${name} — replied with keyword "${hit}".`);
+    }
+
+    const hoursRule = rules.find((r) => r.type === "AFTER_HOURS_REPLY");
+    if (hoursRule?.enabled && this.isAfterHours((hoursRule.config.hours as Record<string, { open: string; close: string } | null>) ?? {})) {
+      const me = this.me();
+      const reply: Message = {
+        id: `m-auto-${this.messageSeq++}`,
+        workspaceId: p.workspace.id,
+        conversationId: convId,
+        to: contact?.phone ?? null,
+        direction: "OUTBOUND",
+        status: "SENT",
+        body: (hoursRule.config.message as string) ?? "We're away — we'll reply during business hours.",
+        senderUserId: me?.id ?? null,
+        senderName: me?.displayName ?? null,
+        mediaUrls: [],
+        errorCode: null,
+        errorMessage: null,
+        scheduledAt: null,
+        createdAt: new Date().toISOString(),
+      };
+      p.messages.push(reply);
+      const conv = p.conversations.find((c) => c.id === convId);
+      if (conv) conv.lastMessageAt = reply.createdAt;
+      this.logAction("AFTER_HOURS_REPLY", `Auto-replied to ${name} outside business hours.`);
+    }
+  }
+
+  private isAfterHours(hours: Record<string, { open: string; close: string } | null>): boolean {
+    const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const now = new Date();
+    const today = hours[days[now.getDay()]];
+    if (!today) return true;
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    const toMin = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+    return minutes < toMin(today.open) || minutes >= toMin(today.close);
   }
 
   // ---------- contacts, lists & segments ----------
@@ -960,6 +1035,8 @@ export class MockApiClient implements ApiClient {
 
   // ---------- bulk messaging ----------
 
+  private autoActionStates = new Map<string, AutoActionRule[]>();
+  private actionLogs = new Map<string, AutoActionLogEntry[]>();
   private newJobs = new Map<string, BulkJobRow[]>();
   private jobTimers = new Map<string, ReturnType<typeof setInterval>>();
   private bulkSeq = 1;
@@ -1417,9 +1494,99 @@ export class MockApiClient implements ApiClient {
     return structuredClone({ job, recipients: p.bulkRecipients.filter((r) => r.jobId === id) });
   }
 
+  private wsAutoActions() {
+    const p = this.part();
+    if (!this.autoActionStates.has(p.workspace.id)) {
+      this.autoActionStates.set(p.workspace.id, p.autoActions.map((a) => ({ ...a, config: structuredClone(a.config) })));
+    }
+    return this.autoActionStates.get(p.workspace.id)!;
+  }
+
+  private wsActionLog(): AutoActionLogEntry[] {
+    const p = this.part();
+    if (!this.actionLogs.has(p.workspace.id)) this.actionLogs.set(p.workspace.id, [...p.actionLog]);
+    return this.actionLogs.get(p.workspace.id)!;
+  }
+
+  private logAction(type: AutoActionType, detail: string) {
+    const log = this.wsActionLog();
+    log.unshift({ id: `al-${Date.now()}-${log.length}`, workspaceId: this.currentWorkspaceId, type, at: new Date().toISOString(), detail });
+    if (log.length > 50) log.length = 50;
+    this.emit({ type: "log", conversationId: this.currentWorkspaceId });
+  }
+
   async listAutoActions() {
     await this.tick();
-    return structuredClone(AUTO_ACTION_SEED);
+    return structuredClone(this.wsAutoActions());
+  }
+
+  async updateAutoAction(type: AutoActionType, patch: { enabled?: boolean; config?: Record<string, unknown> }) {
+    await this.tick();
+    const rule = this.wsAutoActions().find((a) => a.type === type);
+    if (!rule) throw new ApiError(404, "Rule not found.");
+    if (patch.enabled !== undefined) rule.enabled = patch.enabled;
+    if (patch.config) rule.config = { ...rule.config, ...patch.config };
+    return structuredClone(rule);
+  }
+
+  async listAutoActionLog() {
+    await this.tick();
+    return structuredClone(this.wsActionLog());
+  }
+
+  async listFollowUps() {
+    await this.tick();
+    const p = this.part();
+    return structuredClone(p.followUps.filter((f) => f.status === "PENDING"));
+  }
+
+  async markFollowUpDone(id: string) {
+    await this.tick();
+    const p = this.part();
+    const f = p.followUps.find((x) => x.id === id);
+    if (!f) throw new ApiError(404, "Follow-up not found.");
+    f.status = "DONE";
+    f.completedAt = new Date().toISOString();
+  }
+
+  async sendInternalChat(input: { body: string; mediaUrls?: string[] }) {
+    await this.tick();
+    const p = this.part();
+    const me = this.me();
+    const message: InternalChatMessage = {
+      id: `ic-${Date.now()}`,
+      workspaceId: p.workspace.id,
+      authorId: me?.id ?? null,
+      authorName: me?.displayName ?? null,
+      body: input.body,
+      mediaUrls: input.mediaUrls ?? [],
+      createdAt: new Date().toISOString(),
+    };
+    p.internalChat.push(message);
+    this.emit({ type: "chat", conversationId: p.workspace.id });
+
+    // If a teammate is @mentioned, they answer shortly after (live demo).
+    for (const member of this.memberships.filter((m) => m.workspaceId === p.workspace.id)) {
+      const user = this.users.find((u) => u.id === member.userId);
+      const firstName = user?.displayName.split(" ")[0];
+      if (user && firstName && input.body.toLowerCase().includes(`@${firstName.toLowerCase()}`) && user.id !== me?.id) {
+        setTimeout(() => {
+          const reply: InternalChatMessage = {
+            id: `ic-${Date.now()}-r`,
+            workspaceId: p.workspace.id,
+            authorId: user.id,
+            authorName: user.displayName,
+            body: ["On it — looking now.", "Thanks for the ping!", "Give me five minutes."][Date.now() % 3],
+            mediaUrls: [],
+            createdAt: new Date().toISOString(),
+          };
+          p.internalChat.push(reply);
+          this.emit({ type: "chat", conversationId: p.workspace.id });
+        }, 2500);
+        break;
+      }
+    }
+    return structuredClone(message);
   }
 
   async listInternalChat() {
@@ -1435,15 +1602,6 @@ export class MockApiClient implements ApiClient {
   }
 }
 
-const AUTO_ACTION_SEED: AutoActionRule[] = [
-  { type: "AFTER_HOURS_REPLY", label: "After-hours auto reply", enabled: false, config: {} },
-  { type: "AUTO_ARCHIVE_ON_OPTOUT", label: "Auto archive on opt-out", enabled: true, config: {} },
-  { type: "BLOCK_ON_ERROR", label: "Block contact on error", enabled: true, config: {} },
-  { type: "BLOCK_ON_KEYWORD", label: "Block contact on keyword", enabled: false, config: {} },
-  { type: "MOVE_ON_REPLY", label: "Move contact on reply", enabled: false, config: {} },
-  { type: "FALLBACK_CHANNEL", label: "Fallback channel on error", enabled: false, config: {} },
-  { type: "RECURRING_MESSAGING", label: "Recurring messaging", enabled: false, config: {} },
-];
 
 function matchSearch(haystack: string | null, needle: string): boolean {
   return (haystack ?? "").toLowerCase().includes(needle.toLowerCase());

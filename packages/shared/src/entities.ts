@@ -205,6 +205,7 @@ export interface FollowUp {
   note: string;
   tags: string[];
   status: FollowUpStatus;
+  completedAt: string | null;
   createdAt: string;
 }
 
@@ -311,6 +312,15 @@ export interface AutoActionRule {
   config: Record<string, unknown>;
 }
 
+/** One row of a rule's "last fired" log. */
+export interface AutoActionLogEntry {
+  id: string;
+  workspaceId: string;
+  type: AutoActionType;
+  at: string;
+  detail: string;
+}
+
 // ---------- Internal chat ----------
 
 export interface InternalChatMessage {
@@ -319,6 +329,7 @@ export interface InternalChatMessage {
   authorId: string | null;
   authorName: string | null;
   body: string;
+  mediaUrls: string[];
   createdAt: string;
 }
 

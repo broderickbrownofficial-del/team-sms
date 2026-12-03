@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Check, CircleHelp, ChevronsUpDown, LogOut, Search, Settings as SettingsIcon, ShieldCheck, User as UserIcon } from "lucide-react";
+import { CalendarClock, Check, CircleHelp, ChevronsUpDown, LogOut, Search, Settings as SettingsIcon, ShieldCheck, User as UserIcon } from "lucide-react";
 import { can } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
 import { useMe } from "./me-context";
@@ -117,9 +117,14 @@ export function TopBar() {
           className="h-9 w-full rounded-btn border border-border-1 bg-panel pl-8 pr-3 text-charcoal placeholder:text-text-muted"
         />
       </div>
-      <span className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-text-secondary">
-        <CircleHelp size={16} strokeWidth={1.7} />
-        Help
+      <span className="ml-auto inline-flex items-center gap-4 text-[13px] text-text-secondary">
+        <Link href="/follow-ups" className="inline-flex items-center gap-1.5 hover:text-charcoal">
+          <CalendarClock size={15} strokeWidth={1.7} /> Follow-ups
+        </Link>
+        <span className="inline-flex items-center gap-1.5">
+          <CircleHelp size={16} strokeWidth={1.7} />
+          Help
+        </span>
       </span>
 
       <div className="relative" ref={menuRef}>

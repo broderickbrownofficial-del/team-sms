@@ -1,5 +1,7 @@
 import {
   type AdminStats,
+  type AutoActionLogEntry,
+  type AutoActionRule,
   type BulkJob,
   type BulkJobRecipient,
   type BulkRecipientStatus,
@@ -54,6 +56,8 @@ export interface Partition {
   bulkRecipients: BulkJobRecipient[];
   segments: Segment[];
   internalChat: InternalChatMessage[];
+  autoActions: AutoActionRule[];
+  actionLog: AutoActionLogEntry[];
   adminStats: (rangeDays: number) => AdminStats;
 }
 
@@ -297,6 +301,7 @@ function buildPartition(
       note: pick(rng, ["Call back about the quote", "Check if the crew arrived", "Send the catalog", "Confirm Friday slot"]),
       tags: i % 2 === 0 ? ["call back"] : ["quote"],
       status: "PENDING",
+      completedAt: null,
       createdAt: minutesAgo(rng, 60 * 24 * (i + 2)).toISOString(),
     });
   }
@@ -396,12 +401,54 @@ function buildPartition(
     authorId: users[i % users.length].id,
     authorName: users[i % users.length].displayName,
     body,
+    mediaUrls: [],
     createdAt: minutesAgo(mulberry32(3 + i + wIdx), 60 * (i + 1)).toISOString(),
   }));
 
+  const autoActions: AutoActionRule[] = [
+    {
+      type: "AFTER_HOURS_REPLY",
+      label: "After-hours auto reply",
+      enabled: false,
+      config: {
+        message: "Thanks for your message! We're away right now and will reply during business hours.",
+        hours: {
+          Mon: { open: "09:00", close: "17:00" },
+          Tue: { open: "09:00", close: "17:00" },
+          Wed: { open: "09:00", close: "17:00" },
+          Thu: { open: "09:00", close: "17:00" },
+          Fri: { open: "09:00", close: "17:00" },
+          Sat: null,
+          Sun: null,
+        },
+      },
+    },
+    { type: "AUTO_ARCHIVE_ON_OPTOUT", label: "Auto archive on opt-out", enabled: true, config: {} },
+    { type: "BLOCK_ON_ERROR", label: "Block on permanent error", enabled: true, config: {} },
+    { type: "BLOCK_ON_KEYWORD", label: "Block on keyword", enabled: false, config: { keywords: ["unsubscribe", "remove me"] } },
+    { type: "MOVE_ON_REPLY", label: "Move contact on reply", enabled: false, config: { targetListId: lists[2]?.id ?? lists[0]?.id ?? null } },
+  ];
+
+  const actionLog: AutoActionLogEntry[] = [
+    {
+      id: `al-${w}-1`,
+      workspaceId: def.id,
+      type: "AUTO_ARCHIVE_ON_OPTOUT" as const,
+      at: minutesAgo(mulberry32(11 + wIdx), 60 * 30).toISOString(),
+      detail: "Archived conversation — contact replied STOP.",
+    },
+    {
+      id: `al-${w}-2`,
+      workspaceId: def.id,
+      type: "BLOCK_ON_ERROR" as const,
+      at: minutesAgo(mulberry32(12 + wIdx), 60 * 50).toISOString(),
+      detail: "Blocked +15555550100 after permanent error 30006 (landline).",
+    },
+  ].slice(0, wIdx === 0 ? 2 : 1);
+
   const adminStats = buildAdminStats(def, ws, conversations, messages, contacts, bulkRecipients, bulkJobs, users);
 
-  return { workspace: ws, lists, contacts, conversations, messages, notes, followUps, templates, bulkJobs, bulkRecipients, segments, internalChat, adminStats };
+  return { workspace: ws, lists, contacts, conversations, messages, notes, followUps, templates, bulkJobs, bulkRecipients, segments, internalChat, autoActions, actionLog, adminStats };
 }
 
 function buildAdminStats(

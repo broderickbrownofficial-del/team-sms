@@ -1,12 +1,5 @@
-import { MessagesSquare } from "lucide-react";
-import { PlaceholderPage } from "@/components/shell/placeholder-page";
+import { InternalChatView } from "@/components/chat/internal-chat-view";
 
 export default function InternalChatPage() {
-  return (
-    <PlaceholderPage
-      icon={MessagesSquare}
-      title="Internal chat"
-      description="One team-wide room, separate from customer messages, with @mentions — build step 9."
-    />
-  );
+  return <InternalChatView />;
 }

@@ -1,6 +1,8 @@
 import type {
   AdminStats,
+  AutoActionLogEntry,
   AutoActionRule,
+  AutoActionType,
   BulkJob,
   BulkJobRecipient,
   Contact,
@@ -51,7 +53,7 @@ export interface SignInResult {
 
 /** Pushed by the mock's fake-live timer (later: Socket.IO). */
 export interface IncomingEvent {
-  type: "incoming" | "status";
+  type: "incoming" | "status" | "chat" | "log";
   conversationId: string;
   contactName?: string;
   body?: string;
@@ -133,6 +135,17 @@ export interface ApiClient {
   getContact(
     id: string,
   ): Promise<{ contact: Contact; notes: Note[]; followUps: FollowUp[] } | null>;
+
+  // Auto actions, follow-ups, internal chat (SPEC › respective sections).
+  listAutoActions(): Promise<AutoActionRule[]>;
+  updateAutoAction(
+    type: AutoActionType,
+    patch: { enabled?: boolean; config?: Record<string, unknown> },
+  ): Promise<AutoActionRule>;
+  listAutoActionLog(): Promise<AutoActionLogEntry[]>;
+  listFollowUps(): Promise<FollowUp[]>;
+  markFollowUpDone(id: string): Promise<void>;
+  sendInternalChat(input: { body: string; mediaUrls?: string[] }): Promise<InternalChatMessage>;
 
   // Workspaces (SPEC › Workspaces: one number per account).
   listWorkspaces(): Promise<Array<Workspace & { unreadCount: number; current?: boolean }>>;
