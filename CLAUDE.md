@@ -27,6 +27,7 @@ All screens get data only through one typed client in `apps/web/lib/api`. For no
 ## URLs & ports
 
 - Local dev: team app `apps/web` on **3000** (rewrites `/admin/*` to the admin app), admin panel `apps/admin` on **3001** with Next.js `basePath: "/admin"`. Open everything through **localhost:3000** so the session (localStorage) is shared. There is no marketing website.
+- One-command preview: `WEB_PORT=3000 ADMIN_PORT=3001 ADMIN_PORTAL_URL=http://127.0.0.1:3001 pnpm run preview:app` (admin port must match the `ADMIN_PORTAL_URL` the web app was BUILT with; after any rebuild, restart the preview — `next start` serves the manifest from startup).
 - Production: `app.<domain>` → `apps/web` (`/` redirects to `/inbox`, `/login` signs in); `app.<domain>/admin/…` → `apps/admin` (same session; Owner/Admin only — anyone else is redirected to `/inbox`). The bare domain `<domain>` redirects to `app.<domain>/login`.
 - Every screen has a real URL so refresh and back/forward work: `/inbox/<conversationId>`, `/archive/<id>`, `/trash/<id>`, `/contacts/lists/<listId>`, `/contacts/segments/<id>`, `/bulk/<campaignId>`, `/channels/<channelId>`, `/channels/connect/<type>`.
 
