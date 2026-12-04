@@ -9,6 +9,44 @@ export interface Paginated<T> {
   total: number;
 }
 
+// ---------- Settings ----------
+
+export interface Preferences {
+  sendOnEnter: boolean;
+  autoArchiveAfterReply: boolean;
+  returnArchivedToInbox: boolean;
+  autoTranslate: boolean;
+  contactPanelDefaultTab: "Profile" | "Notes" | "Follow-ups";
+  openFollowUpFormByDefault: boolean;
+  defaultFollowUpTags: string[];
+}
+
+/** Only the prefix is ever listed again — the full key is shown once at creation. */
+export interface ApiKeyInfo {
+  id: string;
+  label: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface WebhookInfo {
+  id: string;
+  url: string;
+  events: string[];
+  active: boolean;
+  createdAt: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  workspaceId: string;
+  action: string;
+  detail: string;
+  at: string;
+}
+
 // ---------- Workspaces ----------
 
 export type WorkspaceProvider = "TWILIO" | "TELNYX" | "SIGNALHOUSE";

@@ -11,11 +11,15 @@ import type {
   ConversationStatus,
   FollowUp,
   InternalChatMessage,
+  ApiKeyInfo,
+  AuditEntry,
   Invite,
   Membership,
   Message,
   Note,
   Paginated,
+  Preferences,
+  WebhookInfo,
   Role,
   Segment,
   SegmentConditions,
@@ -135,6 +139,23 @@ export interface ApiClient {
   getContact(
     id: string,
   ): Promise<{ contact: Contact; notes: Note[]; followUps: FollowUp[] } | null>;
+
+  // Settings (SPEC › Settings).
+  getBusinessProfile(): Promise<{ businessName: string; timezone: string }>;
+  updateBusinessProfile(input: { businessName: string; timezone: string }): Promise<void>;
+  updateMyProfile(patch: { displayName?: string; photoUrl?: string | null; signature?: string | null }): Promise<User>;
+  changePassword(input: { current: string; next: string }): Promise<void>;
+  getPreferences(): Promise<Preferences>;
+  updatePreferences(patch: Partial<Preferences>): Promise<Preferences>;
+  listApiKeys(): Promise<ApiKeyInfo[]>;
+  createApiKey(label: string): Promise<{ info: ApiKeyInfo; key: string }>;
+  revokeApiKey(id: string): Promise<void>;
+  listWebhooks(): Promise<WebhookInfo[]>;
+  createWebhook(input: { url: string; events: string[] }): Promise<{ info: WebhookInfo; secret: string }>;
+  setWebhookActive(id: string, active: boolean): Promise<void>;
+  deleteWebhook(id: string): Promise<void>;
+  listAuditLog(): Promise<AuditEntry[]>;
+  requestWorkspaceDelete(confirmName: string): Promise<void>;
 
   // Auto actions, follow-ups, internal chat (SPEC › respective sections).
   listAutoActions(): Promise<AutoActionRule[]>;

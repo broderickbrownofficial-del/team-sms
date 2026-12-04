@@ -1,10 +1,12 @@
 import { normalizePhone } from "@sms/shared";
-import type { AutoActionRule } from "@sms/shared";
 import { resolveTemplate } from "../src/lib/template";
-import { sleep, mulberry32 } from "./util";
+import { minutesAgo, mulberry32, sleep } from "./util";
 import { seed, type Partition } from "./seed";
 import type {
+  ApiKeyInfo,
+  AuditEntry,
   AutoActionLogEntry,
+  AutoActionRule,
   AutoActionType,
   BulkJob,
   Contact,
@@ -15,10 +17,12 @@ import type {
   Membership,
   Message,
   Note,
+  Preferences,
   Role,
   Segment,
   SegmentConditions,
   InternalChatMessage,
+  WebhookInfo,
   Workspace,
 } from "@sms/shared";
 import {
@@ -142,6 +146,196 @@ export class MockApiClient implements ApiClient {
     const accessible = this.accessibleWorkspaces();
     this.currentWorkspaceId =
       (stored && accessible.some((w) => w.id === stored) ? stored : null) ?? accessible[0]?.id ?? "ws-hq";
+  }
+
+  // ---------- settings ----------
+
+  private businessProfiles = new Map<string, { businessName: string; timezone: string }>();
+  private preferencesByUser = new Map<string, Preferences>();
+  private apiKeys = new Map<string, ApiKeyInfo[]>();
+  private webhooks = new Map<string, WebhookInfo[]>();
+  private auditLogs = new Map<string, AuditEntry[]>();
+  private auditSeq = 1;
+
+  private audit(action: string, detail: string) {
+    const log = this.auditLogs.get(this.currentWorkspaceId) ?? [];
+    log.unshift({
+      id: `aud-${this.auditSeq++}`,
+      workspaceId: this.currentWorkspaceId,
+      action,
+      detail,
+      at: new Date().toISOString(),
+    });
+    if (log.length > 100) log.length = 100;
+    this.auditLogs.set(this.currentWorkspaceId, log);
+  }
+
+  private seedAudit(wsId: string, entries: AuditEntry[]) {
+    if (!this.auditLogs.has(wsId)) this.auditLogs.set(wsId, entries);
+  }
+
+  async getBusinessProfile() {
+    await this.tick();
+    const p = this.part();
+    if (!this.businessProfiles.has(p.workspace.id)) {
+      this.businessProfiles.set(p.workspace.id, { businessName: p.workspace.name, timezone: "Asia/Karachi" });
+    }
+    return structuredClone(this.businessProfiles.get(p.workspace.id)!);
+  }
+
+  async updateBusinessProfile(input: { businessName: string; timezone: string }) {
+    await this.tick();
+    const me = this.requireTeamManager();
+    if (!input.businessName.trim()) throw new ApiError(400, "Business name is required.");
+    this.businessProfiles.set(this.currentWorkspaceId, { ...input });
+    this.audit("business-profile", `Business profile updated to "${input.businessName}" (${input.timezone}).`);
+    void me;
+  }
+
+  async updateMyProfile(patch: { displayName?: string; photoUrl?: string | null; signature?: string | null }) {
+    await this.tick();
+    const user = this.user();
+    if (!user) throw new ApiError(401, NOT_AUTHORISED);
+    if (patch.displayName) user.displayName = patch.displayName;
+    if (patch.photoUrl !== undefined) user.photoUrl = patch.photoUrl;
+    if (patch.signature !== undefined) user.signature = patch.signature;
+    this.audit("profile", "My profile updated.");
+    return structuredClone(this.me()!);
+  }
+
+  async changePassword(input: { current: string; next: string }) {
+    await this.tick();
+    if (input.current !== DEV_PASSWORD) throw new ApiError(401, "Current password is not correct.");
+    if (input.next.length < 8) throw new ApiError(400, "New password must be at least 8 characters.");
+    this.audit("password", "Password changed.");
+  }
+
+  private wsPreferences(): Preferences {
+    const me = this.me();
+    const key = `${this.currentWorkspaceId}:${me?.id ?? "?"}`;
+    if (!this.preferencesByUser.has(key)) {
+      this.preferencesByUser.set(key, {
+        sendOnEnter: false,
+        autoArchiveAfterReply: false,
+        returnArchivedToInbox: true,
+        autoTranslate: false,
+        contactPanelDefaultTab: "Profile",
+        openFollowUpFormByDefault: false,
+        defaultFollowUpTags: ["call back"],
+      });
+    }
+    return this.preferencesByUser.get(key)!;
+  }
+
+  async getPreferences() {
+    await this.tick();
+    return structuredClone(this.wsPreferences());
+  }
+
+  async updatePreferences(patch: Partial<Preferences>) {
+    await this.tick();
+    const prefs = this.wsPreferences();
+    Object.assign(prefs, patch);
+    return structuredClone(prefs);
+  }
+
+  async listApiKeys() {
+    await this.tick();
+    const keys = this.apiKeys.get(this.currentWorkspaceId) ?? [];
+    return structuredClone(keys);
+  }
+
+  async createApiKey(label: string) {
+    await this.tick();
+    const me = this.me();
+    if (!me || me.role === "AGENT") throw new ApiError(403, "Not authorised.");
+    const secret = `sk_live_${Array.from({ length: 32 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join("")}`;
+    const info: ApiKeyInfo = {
+      id: `key-${Date.now()}`,
+      label: label.trim() || "Default key",
+      prefix: secret.slice(0, 12),
+      createdAt: new Date().toISOString(),
+      lastUsedAt: null,
+      revokedAt: null,
+    };
+    const keys = this.apiKeys.get(this.currentWorkspaceId) ?? [];
+    keys.unshift(info);
+    this.apiKeys.set(this.currentWorkspaceId, keys);
+    this.audit("api-key", `API key "${info.label}" created (${info.prefix}…).`);
+    return { info: structuredClone(info), key: secret };
+  }
+
+  async revokeApiKey(id: string) {
+    await this.tick();
+    const keys = this.apiKeys.get(this.currentWorkspaceId) ?? [];
+    const key = keys.find((k) => k.id === id);
+    if (!key) throw new ApiError(404, "Key not found.");
+    key.revokedAt = new Date().toISOString();
+    this.audit("api-key", `API key "${key.label}" revoked.`);
+  }
+
+  async listWebhooks() {
+    await this.tick();
+    return structuredClone(this.webhooks.get(this.currentWorkspaceId) ?? []);
+  }
+
+  async createWebhook(input: { url: string; events: string[] }) {
+    await this.tick();
+    const me = this.me();
+    if (!me || me.role === "AGENT") throw new ApiError(403, "Not authorised.");
+    if (!/^https:\/\//.test(input.url.trim())) throw new ApiError(400, "Enter a valid https:// URL.");
+    const info: WebhookInfo = {
+      id: `wh-${Date.now()}`,
+      url: input.url.trim(),
+      events: input.events,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    const hooks = this.webhooks.get(this.currentWorkspaceId) ?? [];
+    hooks.push(info);
+    this.webhooks.set(this.currentWorkspaceId, hooks);
+    const secret = `whsec_${Array.from({ length: 24 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join("")}`;
+    this.audit("webhook", `Webhook created for ${info.url}.`);
+    return { info: structuredClone(info), secret };
+  }
+
+  async setWebhookActive(id: string, active: boolean) {
+    await this.tick();
+    const hooks = this.webhooks.get(this.currentWorkspaceId) ?? [];
+    const hook = hooks.find((h) => h.id === id);
+    if (!hook) throw new ApiError(404, "Webhook not found.");
+    hook.active = active;
+  }
+
+  async deleteWebhook(id: string) {
+    await this.tick();
+    const hooks = this.webhooks.get(this.currentWorkspaceId) ?? [];
+    const idx = hooks.findIndex((h) => h.id === id);
+    if (idx >= 0) hooks.splice(idx, 1);
+    this.audit("webhook", "Webhook deleted.");
+  }
+
+  async listAuditLog() {
+    await this.tick(false);
+    const p = this.part();
+    this.seedAudit(p.workspace.id, [
+      { id: "aud-s1", workspaceId: p.workspace.id, action: "sign-in", detail: "Sara Ahmed signed in.", at: minutesAgo(mulberry32(31), 60 * 5).toISOString() },
+      { id: "aud-s2", workspaceId: p.workspace.id, action: "invite", detail: "newagent@example.com invited as agent.", at: minutesAgo(mulberry32(32), 60 * 26).toISOString() },
+      { id: "aud-s3", workspaceId: p.workspace.id, action: "bulk-send", detail: "Campaign October promo started (2,000 recipients).", at: minutesAgo(mulberry32(33), 60 * 24 * 20).toISOString() },
+      { id: "aud-s4", workspaceId: p.workspace.id, action: "import", detail: "1 Dec imported 100 contacts.", at: minutesAgo(mulberry32(34), 60 * 24 * 2).toISOString() },
+    ]);
+    return structuredClone(this.auditLogs.get(p.workspace.id) ?? []);
+  }
+
+  async requestWorkspaceDelete(confirmName: string) {
+    await this.tick();
+    const me = this.me();
+    if (!me || me.role !== "OWNER") throw new ApiError(403, "Only the Owner can delete the workspace.");
+    const p = this.part();
+    if (confirmName !== p.workspace.name) {
+      throw new ApiError(400, "Type the workspace name exactly to confirm.");
+    }
+    this.audit("workspace-delete", "Workspace deletion requested (mock).");
   }
 
   // ---------- workspace plumbing ----------
@@ -450,6 +644,7 @@ export class MockApiClient implements ApiClient {
       acceptedAt: null,
     };
     this.invites.push(invite);
+    this.audit("invite", `${clean} invited as ${role.toLowerCase()}.`);
     return {
       id: invite.id,
       email: invite.email,
@@ -492,6 +687,7 @@ export class MockApiClient implements ApiClient {
       throw new ApiError(400, "You cannot change your own role.");
     }
     target.role = role;
+    this.audit("role-change", `${target.userId} role changed to ${role.toLowerCase()}.`);
   }
 
   async setMemberDisabled(userId: string, disabled: boolean) {

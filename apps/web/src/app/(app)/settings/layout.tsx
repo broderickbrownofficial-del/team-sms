@@ -11,11 +11,12 @@ const NAV = [
   { href: "/settings/preferences", label: "Preferences" },
   { href: "/settings/notifications", label: "Notifications" },
   { href: "/settings/number", label: "Number & bulk service" },
+  { href: "/settings/other-channels", label: "Other channels" },
   { href: "/settings/team", label: "Team", permission: "team.manage" as const },
   { href: "/settings/api", label: "API" },
   { href: "/settings/webhooks", label: "Webhooks" },
   { href: "/settings/audit-log", label: "Audit log", permission: "audit.view" as const },
-  { href: "/settings/delete-account", label: "Delete account" },
+  { href: "/settings/delete-account", label: "Delete workspace", permission: "workspace.delete" as const },
 ];
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
