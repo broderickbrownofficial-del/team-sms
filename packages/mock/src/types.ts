@@ -5,6 +5,8 @@ import type {
   AutoActionType,
   BulkJob,
   BulkJobRecipient,
+  Channel,
+  ChannelProviderType,
   Contact,
   ContactList,
   Conversation,
@@ -192,6 +194,25 @@ export interface ApiClient {
   listFollowUps(): Promise<FollowUp[]>;
   markFollowUpDone(id: string): Promise<void>;
   sendInternalChat(input: { body: string; mediaUrls?: string[] }): Promise<InternalChatMessage>;
+
+  // Channels (SPEC › Channels): one number channel + optional bulk service.
+  listChannels(): Promise<Channel[]>;
+  getChannel(id: string): Promise<Channel>;
+  listAvailableNumbers(): Promise<string[]>;
+  connectChannel(input: {
+    type: ChannelProviderType;
+    accountSid?: string;
+    authToken?: string;
+    number?: string;
+    messagingServiceSid?: string;
+    label?: string;
+  }): Promise<Channel>;
+  updateChannelDetails(id: string, patch: { label?: string; number?: string }): Promise<Channel>;
+  updateChannelAuth(id: string, patch: { accountSid?: string; authToken?: string }): Promise<Channel>;
+  setCallForwarding(id: string, number: string | null): Promise<void>;
+  setAlphanumericSender(id: string, sender: string | null): Promise<void>;
+  refreshServiceSenders(id: string): Promise<string[]>;
+  deleteChannel(id: string, confirmNumber?: string): Promise<void>;
 
   // Workspaces (SPEC › Workspaces: one number per account).
   listWorkspaces(): Promise<Array<Workspace & { unreadCount: number; current?: boolean }>>;

@@ -23,7 +23,7 @@ export default function OtherChannelsPage() {
         <p className="mb-3 text-[13px] text-text-secondary">
           Every channel is a provider adapter behind the same interface, so adding one never changes the inbox,
           contacts or campaigns. SMS (Twilio, Telnyx, SignalHouse) is available today —{" "}
-          <Link href="/settings/number" className="text-blue-strong hover:underline">manage numbers</Link>.
+          <Link href="/channels" className="text-blue-strong hover:underline">manage channels</Link>.
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {CHANNELS.map((c) => (

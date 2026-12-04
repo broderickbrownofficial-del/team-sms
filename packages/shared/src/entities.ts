@@ -173,6 +173,35 @@ export interface Segment {
   createdAt: string;
 }
 
+// ---------- Channels (one number channel per workspace + optional bulk service) ----------
+
+export type ChannelProviderType =
+  | "SMS_TWILIO"
+  | "SMS_TELNYX"
+  | "SMS_SIGNALHOUSE"
+  | "SMS_TWILIO_MESSAGING_SERVICE";
+
+export interface Channel {
+  id: string;
+  workspaceId: string;
+  kind: "NUMBER" | "BULK_SERVICE";
+  type: ChannelProviderType;
+  label: string;
+  /** E.164 number; null on the bulk service channel. */
+  number: string | null;
+  messagingServiceSid: string | null;
+  /** Read-only, used when calling our API, e.g. twlo_18887821117. */
+  channelKey: string;
+  /** Mock placeholders: ACxxxxxxxx / MGxxxxxxxx — real values encrypted in Part 2. */
+  accountSid: string | null;
+  authToken: string | null;
+  /** Numbers that send through a Messaging Service. */
+  senders: string[];
+  forwardingNumber: string | null;
+  alphanumericSender: string | null;
+  createdAt: string;
+}
+
 // ---------- Conversations ----------
 
 export type ConversationStatus = "INBOX" | "ARCHIVED" | "TRASH";

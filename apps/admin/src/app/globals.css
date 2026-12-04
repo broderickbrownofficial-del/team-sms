@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@sms/ui/tokens.css";
+@source "../../../../packages/ui/src";
 
 body {
   background: var(--color-cloud-grey);

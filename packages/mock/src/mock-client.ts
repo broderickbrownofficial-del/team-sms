@@ -3,6 +3,8 @@ import { resolveTemplate } from "@sms/shared";
 import { minutesAgo, mulberry32, sleep } from "./util";
 import { seed, type Partition } from "./seed";
 import type {
+  Channel,
+  ChannelProviderType,
   ApiKeyInfo,
   AuditEntry,
   AutoActionLogEntry,
@@ -149,6 +151,192 @@ export class MockApiClient implements ApiClient {
     const accessible = this.accessibleWorkspaces();
     this.currentWorkspaceId =
       (stored && accessible.some((w) => w.id === stored) ? stored : null) ?? accessible[0]?.id ?? "ws-hq";
+  }
+
+  // ---------- channels ----------
+
+  private wsChannels(): Channel[] {
+    const p = this.part();
+    if (!this.channelStore.has(p.workspace.id)) this.channelStore.set(p.workspace.id, p.channels.map((c) => ({ ...c, senders: [...c.senders] })));
+    return this.channelStore.get(p.workspace.id)!;
+  }
+
+  async listChannels() {
+    await this.tick();
+    const me = this.me();
+    if (!me || me.role === "AGENT") throw new ApiError(403, "Not authorised.");
+    return structuredClone(this.wsChannels());
+  }
+
+  async getChannel(id: string) {
+    await this.tick();
+    const me = this.me();
+    if (!me || me.role === "AGENT") throw new ApiError(403, "Not authorised.");
+    const channel = this.wsChannels().find((c) => c.id === id);
+    if (!channel) throw new ApiError(404, "Channel not found.");
+    return structuredClone(channel);
+  }
+
+  async listAvailableNumbers() {
+    await this.tick();
+    const used = new Set(seed.partitions.flatMap((p) => p.channels.map((c) => c.number ?? "")));
+    return ["+18776914284", "+18556204567", "+18443219090", "+18005550177", "+18005550188"].filter((n) => !used.has(n));
+  }
+
+  async connectChannel(input: {
+    type: ChannelProviderType;
+    accountSid?: string;
+    authToken?: string;
+    number?: string;
+    messagingServiceSid?: string;
+    label?: string;
+  }) {
+    await this.tick();
+    const me = this.me();
+    if (!me || me.role === "AGENT") throw new ApiError(403, "Not authorised.");
+    const p = this.part();
+    const channels = this.wsChannels();
+    const isBulk = input.type === "SMS_TWILIO_MESSAGING_SERVICE";
+
+    // One number channel per workspace; one optional bulk service.
+    if (isBulk && channels.some((c) => c.kind === "BULK_SERVICE")) {
+      throw new ApiError(409, "This workspace already has a bulk Messaging Service channel.");
+    }
+    if (!isBulk && channels.some((c) => c.kind === "NUMBER")) {
+      throw new ApiError(409, "One number per workspace — this workspace already has a number channel.");
+    }
+
+    let number: string | null = null;
+    let messagingServiceSid: string | null = null;
+    let accountSid: string | null = null;
+
+    if (isBulk) {
+      if (!input.messagingServiceSid || !/^MG[a-z0-9]{8,}$/i.test(input.messagingServiceSid)) {
+        throw new ApiError(400, "Enter a valid Messaging Service SID (MGxxxxxxxx).");
+      }
+      messagingServiceSid = input.messagingServiceSid;
+      accountSid = input.accountSid ?? null;
+    } else {
+      const available = await this.listAvailableNumbers();
+      if (!input.number || !available.includes(input.number)) {
+        throw new ApiError(400, "Pick one of the available numbers.");
+      }
+      number = input.number;
+      if (input.type === "SMS_TWILIO") {
+        if (!input.accountSid || !/^AC[a-z0-9]{8,}$/i.test(input.accountSid)) {
+          throw new ApiError(400, "Enter a valid Account SID (ACxxxxxxxx).");
+        }
+        accountSid = input.accountSid;
+      }
+    }
+    if (!input.authToken || input.authToken.length < 8) {
+      throw new ApiError(400, "Enter the auth token or API key.");
+    }
+
+    const keyPrefix = input.type === "SMS_TWILIO" ? "twlo" : input.type === "SMS_TELNYX" ? "tlnx" : input.type === "SMS_SIGNALHOUSE" ? "sgh" : "twlo";
+    const channel: Channel = {
+      id: `ch-${Date.now()}`,
+      workspaceId: p.workspace.id,
+      kind: isBulk ? "BULK_SERVICE" : "NUMBER",
+      type: input.type,
+      label: input.label?.trim() || (isBulk ? "Bulk Messaging Service" : number!),
+      number,
+      messagingServiceSid,
+      channelKey: isBulk ? `twlo_${messagingServiceSid}` : `${keyPrefix}_${number!.replace("+", "")}`,
+      accountSid,
+      authToken: input.authToken,
+      senders: isBulk ? [p.workspace.number].filter(Boolean) : [],
+      forwardingNumber: null,
+      alphanumericSender: null,
+      createdAt: new Date().toISOString(),
+    };
+    channels.push(channel);
+
+    // Keep the workspace's simple view in sync.
+    if (isBulk) {
+      p.workspace.bulkService = messagingServiceSid;
+    } else {
+      p.workspace.number = number!;
+      p.workspace.provider = input.type === "SMS_TWILIO" ? "TWILIO" : input.type === "SMS_TELNYX" ? "TELNYX" : "SIGNALHOUSE";
+    }
+    this.audit("channel", `${isBulk ? "Bulk service" : `Number ${number}`} connected to ${p.workspace.name}.`);
+    return structuredClone(channel);
+  }
+
+  async updateChannelDetails(id: string, patch: { label?: string; number?: string }) {
+    await this.tick();
+    const channel = this.wsChannels().find((c) => c.id === id);
+    if (!channel) throw new ApiError(404, "Channel not found.");
+    if (patch.label !== undefined) channel.label = patch.label.trim() || channel.label;
+    if (patch.number !== undefined && channel.kind === "NUMBER") {
+      channel.number = patch.number;
+      const p = this.part();
+      p.workspace.number = patch.number;
+      channel.channelKey = `${channel.channelKey.split("_")[0]}_${patch.number.replace("+", "")}`;
+    }
+    return structuredClone(channel);
+  }
+
+  async updateChannelAuth(id: string, patch: { accountSid?: string; authToken?: string }) {
+    await this.tick();
+    const channel = this.wsChannels().find((c) => c.id === id);
+    if (!channel) throw new ApiError(404, "Channel not found.");
+    // Mock validation: placeholder-shaped credentials only, never real ones.
+    if (patch.accountSid !== undefined) {
+      if (!/^AC[a-z0-9]{8,}$/i.test(patch.accountSid)) throw new ApiError(400, "Enter a valid Account SID (ACxxxxxxxx).");
+      channel.accountSid = patch.accountSid;
+    }
+    if (patch.authToken !== undefined) {
+      if (patch.authToken.length < 8) throw new ApiError(400, "Enter a valid auth token or API key.");
+      channel.authToken = patch.authToken;
+    }
+    this.audit("channel", `Authentication details updated for ${channel.label}.`);
+    return structuredClone(channel);
+  }
+
+  async setCallForwarding(id: string, number: string | null) {
+    await this.tick();
+    const channel = this.wsChannels().find((c) => c.id === id);
+    if (!channel) throw new ApiError(404, "Channel not found.");
+    if (number && !lightNormalize(number)) throw new ApiError(400, "Enter a valid forwarding number.");
+    channel.forwardingNumber = number;
+    this.audit("channel", number ? `Calls on ${channel.number} forward to ${number}.` : "Call forwarding removed.");
+  }
+
+  async setAlphanumericSender(id: string, sender: string | null) {
+    await this.tick();
+    const channel = this.wsChannels().find((c) => c.id === id);
+    if (!channel) throw new ApiError(404, "Channel not found.");
+    if (sender && !/^[A-Z0-9]{3,11}$/i.test(sender)) throw new ApiError(400, "Alphanumeric sender IDs are 3–11 letters/digits.");
+    channel.alphanumericSender = sender ? sender.toUpperCase() : null;
+    this.audit("channel", channel.alphanumericSender ? `Alphanumeric sender set to ${channel.alphanumericSender}.` : "Alphanumeric sender removed.");
+  }
+
+  async refreshServiceSenders(id: string) {
+    await this.tick();
+    const channel = this.wsChannels().find((c) => c.id === id);
+    if (!channel || channel.kind !== "BULK_SERVICE") throw new ApiError(404, "Messaging Service channel not found.");
+    const p = this.part();
+    channel.senders = [p.workspace.number, ...channel.senders.slice(1)];
+    return structuredClone(channel.senders);
+  }
+
+  async deleteChannel(id: string, confirmNumber?: string) {
+    await this.tick();
+    const p = this.part();
+    const channels = this.wsChannels();
+    const channel = channels.find((c) => c.id === id);
+    if (!channel) throw new ApiError(404, "Channel not found.");
+    if (channel.kind === "NUMBER" && confirmNumber !== channel.number) {
+      throw new ApiError(400, "Type the channel number exactly to confirm deletion.");
+    }
+    this.channelStore.set(p.workspace.id, channels.filter((c) => c.id !== id));
+    if (channel.kind === "NUMBER") {
+      p.workspace.number = "";
+    } else {
+      p.workspace.bulkService = null;
+    }
+    this.audit("channel", `Channel ${channel.label} deleted.`);
   }
 
   // ---------- settings ----------
@@ -549,6 +737,7 @@ export class MockApiClient implements ApiClient {
       bulkRecipients: [],
       segments: [],
       internalChat: [],
+      channels: [],
       autoActions: [],
       actionLog: [],
       adminStats: () => ({
@@ -1549,6 +1738,7 @@ export class MockApiClient implements ApiClient {
 
   // ---------- bulk messaging ----------
 
+  private channelStore = new Map<string, Channel[]>();
   private autoActionStates = new Map<string, AutoActionRule[]>();
   private actionLogs = new Map<string, AutoActionLogEntry[]>();
   private globalBlocks: string[] = [];

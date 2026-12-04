@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CalendarClock, Check, CircleHelp, ChevronsUpDown, LogOut, Search, Settings as SettingsIcon, ShieldCheck, User as UserIcon } from "lucide-react";
+import { CalendarClock, Check, CircleHelp, ChevronsUpDown, LogOut, MessageSquare, Search, Settings as SettingsIcon, ShieldCheck, User as UserIcon } from "lucide-react";
 import { can } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
 import { useMe } from "./me-context";
@@ -120,6 +120,11 @@ export function TopBar() {
         />
       </div>
       <span className="ml-auto inline-flex items-center gap-4 text-[13px] text-text-secondary">
+        {can(me?.role ?? "AGENT", "channels.manage") ? (
+          <Link href="/channels" className="inline-flex items-center gap-1.5 hover:text-charcoal">
+            <MessageSquare size={15} strokeWidth={1.7} /> Channels
+          </Link>
+        ) : null}
         <Link href="/follow-ups" className="inline-flex items-center gap-1.5 hover:text-charcoal">
           <CalendarClock size={15} strokeWidth={1.7} /> Follow-ups
         </Link>

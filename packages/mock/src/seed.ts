@@ -3,6 +3,8 @@ import {
   type AutoActionLogEntry,
   type AutoActionRule,
   type BulkJob,
+  type Channel,
+  type ChannelProviderType,
   type BulkJobRecipient,
   type BulkRecipientStatus,
   type Contact,
@@ -56,6 +58,7 @@ export interface Partition {
   bulkRecipients: BulkJobRecipient[];
   segments: Segment[];
   internalChat: InternalChatMessage[];
+  channels: Channel[];
   autoActions: AutoActionRule[];
   actionLog: AutoActionLogEntry[];
   adminStats: (rangeDays: number) => AdminStats;
@@ -406,6 +409,51 @@ function buildPartition(
     createdAt: minutesAgo(mulberry32(3 + i + wIdx), 60 * (i + 1)).toISOString(),
   }));
 
+  // Channels: exactly one number channel + optional bulk Messaging Service.
+  const channelDefs: Array<{ kind: "NUMBER" | "BULK_SERVICE"; label: string }> =
+    wIdx === 1
+      ? [
+          { kind: "NUMBER", label: "SMS (with Twilio)" },
+          { kind: "BULK_SERVICE", label: "MR. Official Marketing #2" },
+        ]
+      : wIdx === 2
+        ? [
+            { kind: "NUMBER", label: "Sales Line" },
+            { kind: "BULK_SERVICE", label: "Sales Bulk" },
+          ]
+        : [{ kind: "NUMBER", label: "Support Line" }];
+
+  const typeFor = (kind: "NUMBER" | "BULK_SERVICE"): ChannelProviderType =>
+    kind === "BULK_SERVICE"
+      ? "SMS_TWILIO_MESSAGING_SERVICE"
+      : def.provider === "TWILIO"
+        ? "SMS_TWILIO"
+        : def.provider === "TELNYX"
+          ? "SMS_TELNYX"
+          : "SMS_SIGNALHOUSE";
+
+  const channels: Channel[] = channelDefs.map((cd, i) => {
+    const type = typeFor(cd.kind);
+    const isBulk = cd.kind === "BULK_SERVICE";
+    const keyPrefix = type === "SMS_TWILIO" || type === "SMS_TWILIO_MESSAGING_SERVICE" ? "twlo" : type === "SMS_TELNYX" ? "tlnx" : "sgh";
+    return {
+      id: `ch-${w}-${i + 1}`,
+      workspaceId: def.id,
+      kind: cd.kind,
+      type,
+      label: cd.label,
+      number: isBulk ? null : def.number,
+      messagingServiceSid: isBulk ? "MGxxxxxxxx" : null,
+      channelKey: isBulk ? `twlo_${def.id}` : `${keyPrefix}_${def.number.replace("+", "")}`,
+      accountSid: type === "SMS_TELNYX" ? null : "ACxxxxxxxx",
+      authToken: "5be3xxxx4bff",
+      senders: isBulk ? [def.number] : [],
+      forwardingNumber: null,
+      alphanumericSender: null,
+      createdAt: new Date(Date.now() - 60 * 86_400_000).toISOString(),
+    };
+  });
+
   const autoActions: AutoActionRule[] = [
     {
       type: "AFTER_HOURS_REPLY",
@@ -449,7 +497,7 @@ function buildPartition(
 
   const adminStats = buildAdminStats(def, ws, conversations, messages, contacts, bulkRecipients, bulkJobs, users);
 
-  return { workspace: ws, lists, contacts, conversations, messages, notes, followUps, templates, bulkJobs, bulkRecipients, segments, internalChat, autoActions, actionLog, adminStats };
+  return { workspace: ws, lists, contacts, conversations, messages, notes, followUps, templates, bulkJobs, bulkRecipients, segments, internalChat, channels, autoActions, actionLog, adminStats };
 }
 
 function buildAdminStats(

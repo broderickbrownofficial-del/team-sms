@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Button } from "./button";
 import { Modal } from "./modal";
 
@@ -12,6 +13,8 @@ export interface ConfirmDialogProps {
   onConfirm: () => void;
   onClose: () => void;
   busy?: boolean;
+  /** Extra fields shown between description and buttons (e.g. type-to-confirm). */
+  children?: ReactNode;
 }
 
 export function ConfirmDialog({
@@ -23,6 +26,7 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
   busy = false,
+  children,
 }: ConfirmDialogProps) {
   return (
     <Modal
@@ -44,7 +48,10 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-[13px] leading-relaxed text-text-secondary">{description}</p>
+      <div className="flex flex-col gap-2">
+        <p className="text-[13px] leading-relaxed text-text-secondary">{description}</p>
+        {children}
+      </div>
     </Modal>
   );
 }

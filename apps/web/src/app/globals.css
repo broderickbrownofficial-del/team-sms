@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@sms/ui/tokens.css";
+@source "../../../../packages/ui/src";
 
 /*
  * Design "Focus" — see docs/DESIGN.md and docs/SPEC.md.
