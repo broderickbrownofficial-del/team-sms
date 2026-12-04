@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BellOff, BellRing, Paperclip, Send, Smile } from "lucide-react";
 import type { InternalChatMessage } from "@sms/shared";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getApiClient, safeStorage } from "@/lib/api/client";
 import { relative } from "@sms/ui/time";
 import { Avatar } from "@sms/ui";
 import { Button } from "@sms/ui";
@@ -27,7 +27,7 @@ export function InternalChatView() {
   mutedRef.current = muted;
 
   useEffect(() => {
-    setMuted(window.localStorage.getItem(MUTE_KEY) === "1");
+    setMuted(safeStorage.get(MUTE_KEY) === "1");
   }, []);
 
   const load = useCallback(() => {
@@ -69,7 +69,7 @@ export function InternalChatView() {
   function toggleMute() {
     const next = !muted;
     setMuted(next);
-    window.localStorage.setItem(MUTE_KEY, next ? "1" : "0");
+    safeStorage.set(MUTE_KEY, next ? "1" : "0");
     toast("info", next ? "Internal chat notifications muted." : "Internal chat notifications on.");
   }
 

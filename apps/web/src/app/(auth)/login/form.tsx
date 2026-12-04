@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { ApiError, getApiClient } from "@/lib/api/client";
 import { Button } from "@sms/ui";
@@ -16,7 +16,11 @@ import { Input } from "@sms/ui";
 
 export default function LoginForm() {
   const router = useRouter();
-  const nextParam = useSearchParams().get("next") ?? "";
+  // Read on the client so the page server-renders in full (no Suspense blank).
+  const [nextParam, setNextParam] = useState("");
+  useEffect(() => {
+    setNextParam(new URLSearchParams(window.location.search).get("next") ?? "");
+  }, []);
   const [step, setStep] = useState<"credentials" | "code" | "locked">("credentials");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { CheckCircle2, ShieldX } from "lucide-react";
 import { ApiError, getApiClient } from "@/lib/api/client";
 import { Button } from "@sms/ui";
@@ -14,7 +13,10 @@ import { Badge } from "@sms/ui";
  * Set a password or connect Google — the email is already trusted.
  */
 export default function AcceptInviteForm() {
-  const token = useSearchParams().get("token") ?? "";
+  const [token, setToken] = useState("");
+  useEffect(() => {
+    setToken(new URLSearchParams(window.location.search).get("token") ?? "");
+  }, []);
   const [state, setState] = useState<"loading" | "invalid" | "form" | "done">("loading");
   const [invite, setInvite] = useState<{ email: string; role: string } | null>(null);
   const [password, setPassword] = useState("");

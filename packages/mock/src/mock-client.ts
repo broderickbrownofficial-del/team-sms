@@ -1,6 +1,7 @@
 import { normalizePhone } from "@sms/shared";
 import { resolveTemplate } from "@sms/shared";
 import { minutesAgo, mulberry32, sleep } from "./util";
+import { safeStorage } from "./storage";
 import { seed, type Partition } from "./seed";
 import type {
   Channel,
@@ -138,9 +139,9 @@ export class MockApiClient implements ApiClient {
   constructor() {
     let stored: string | null = null;
     if (typeof window !== "undefined") {
-      stored = window.localStorage.getItem(WS_STORAGE_KEY);
+      stored = safeStorage.get(WS_STORAGE_KEY);
       // Session stands in for the real signed-in cookie after a reload.
-      const savedUser = window.localStorage.getItem(MockApiClient.SESSION_KEY);
+      const savedUser = safeStorage.get(MockApiClient.SESSION_KEY);
       if (savedUser && this.users.some((u) => u.id === savedUser)) {
         this.currentUserId = savedUser;
         this.signedIn = true;
@@ -812,7 +813,7 @@ export class MockApiClient implements ApiClient {
   async listGlobalBlocks(): Promise<string[]> {
     await this.tick();
     if (typeof window !== "undefined") {
-      const saved = window.localStorage.getItem(GLOBAL_BLOCKS_KEY);
+      const saved = safeStorage.get(GLOBAL_BLOCKS_KEY);
       if (saved) this.globalBlocks = JSON.parse(saved) as string[];
     }
     return [...this.globalBlocks];
@@ -824,7 +825,7 @@ export class MockApiClient implements ApiClient {
     const e164 = lightNormalize(phone);
     if (!e164) throw new ApiError(400, "Enter a valid number (E.164).");
     if (!this.globalBlocks.includes(e164)) this.globalBlocks.push(e164);
-    if (typeof window !== "undefined") window.localStorage.setItem(GLOBAL_BLOCKS_KEY, JSON.stringify(this.globalBlocks));
+    safeStorage.set(GLOBAL_BLOCKS_KEY, JSON.stringify(this.globalBlocks));
     this.audit("global-block", `${e164} added to the global block list.`);
   }
 
@@ -832,7 +833,7 @@ export class MockApiClient implements ApiClient {
     await this.tick();
     this.adminRole();
     this.globalBlocks = this.globalBlocks.filter((p) => p !== phone);
-    if (typeof window !== "undefined") window.localStorage.setItem(GLOBAL_BLOCKS_KEY, JSON.stringify(this.globalBlocks));
+    safeStorage.set(GLOBAL_BLOCKS_KEY, JSON.stringify(this.globalBlocks));
     this.audit("global-block", `${phone} removed from the global block list.`);
   }
 
@@ -960,10 +961,8 @@ export class MockApiClient implements ApiClient {
     this.currentUserId = user.id;
     const accessible = this.accessibleWorkspaces();
     this.currentWorkspaceId = accessible[0]?.id ?? "ws-hq";
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(WS_STORAGE_KEY);
-      window.localStorage.setItem(MockApiClient.SESSION_KEY, this.currentUserId);
-    }
+    safeStorage.remove(WS_STORAGE_KEY);
+    safeStorage.set(MockApiClient.SESSION_KEY, this.currentUserId);
     return { codeHint: this.issueCode(user.email) };
   }
 
@@ -980,9 +979,7 @@ export class MockApiClient implements ApiClient {
     this.currentUserId = user.id;
     const accessible = this.accessibleWorkspaces();
     this.currentWorkspaceId = accessible[0]?.id ?? "ws-hq";
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(MockApiClient.SESSION_KEY, this.currentUserId);
-    }
+    safeStorage.set(MockApiClient.SESSION_KEY, this.currentUserId);
     return { codeHint: this.issueCode(user.email) };
   }
 
@@ -999,18 +996,14 @@ export class MockApiClient implements ApiClient {
     const user = this.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
     if (user) user.lastSignInAt = new Date().toISOString();
     this.signedIn = true;
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(MockApiClient.SESSION_KEY, this.currentUserId);
-    }
+    safeStorage.set(MockApiClient.SESSION_KEY, this.currentUserId);
   }
 
   async signOut() {
     await this.tick();
     this.signedIn = false;
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(MockApiClient.SESSION_KEY);
-      window.localStorage.removeItem(WS_STORAGE_KEY);
-    }
+    safeStorage.remove(MockApiClient.SESSION_KEY);
+    safeStorage.remove(WS_STORAGE_KEY);
   }
 
   // ---------- workspaces ----------
