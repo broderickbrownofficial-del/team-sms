@@ -44,11 +44,11 @@ export function Sidebar() {
     { href: "/inbox", label: "Inbox", icon: Inbox, badge: unread },
     { href: "/archive", label: "Archive", icon: Archive },
     { href: "/compose", label: "Compose", icon: PenSquare },
-    { href: "/bulk-messaging", label: "Bulk messaging", icon: Send, permission: "bulk.send" },
-    { href: "/bulk-calling", label: "Bulk calling", icon: PhoneCall, permission: "bulk.send" },
+    { href: "/bulk", label: "Bulk messaging", icon: Send, permission: "bulk.send" },
+    { href: "/calls", label: "Bulk calling", icon: PhoneCall, permission: "bulk.send" },
     { href: "/auto-actions", label: "Auto actions", icon: Zap, permission: "settings.manage" },
     { href: "/contacts", label: "Contacts", icon: Users },
-    { href: "/internal-chat", label: "Internal chat", icon: MessagesSquare },
+    { href: "/chat", label: "Internal chat", icon: MessagesSquare },
     { href: "/trash", label: "Trash", icon: Trash2 },
   ];
 

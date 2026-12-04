@@ -10,7 +10,7 @@ import { useMe } from "./me-context";
 import { useWorkspace } from "./workspace-context";
 import { useToast } from "@sms/ui";
 
-const ADMIN_URL = process.env.NEXT_PUBLIC_ADMIN_URL ?? "http://localhost:3002";
+const ADMIN_URL = process.env.NEXT_PUBLIC_ADMIN_URL ?? "/admin";
 
 export function TopBar() {
   const { me } = useMe();

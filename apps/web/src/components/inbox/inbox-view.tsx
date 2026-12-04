@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import type {
   Contact,
   Conversation,
@@ -20,10 +20,19 @@ import { useToast } from "@sms/ui";
 
 const PAGE = 20;
 
+const BASE_BY_STATUS: Record<ConversationStatus, string> = {
+  INBOX: "inbox",
+  ARCHIVED: "archive",
+  TRASH: "trash",
+};
+
 export function InboxView({ status }: { status: ConversationStatus }) {
   const router = useRouter();
+  const params = useParams();
   const toast = useToast();
   const { me } = useMe();
+  // The catch-all route carries the selected conversation: /inbox/<conversationId>.
+  const urlId = Array.isArray(params.id) ? params.id[0] : undefined;
 
   const [members, setMembers] = useState<Membership[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
@@ -97,22 +106,41 @@ export function InboxView({ status }: { status: ConversationStatus }) {
       .then((r) => {
         setNames(new Map(r.items.map((c) => [c.id, `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.phone])));
       })
-      .catch(() => {});
+      .catch(() =>
+        getApiClient()
+          .listContacts()
+          .then((r) => {
+            setNames(new Map(r.items.map((c) => [c.id, `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.phone])));
+          })
+          .catch(() => {}),
+      );
     getApiClient().listTemplates().then(setTemplates).catch(() => {});
   }, []);
 
   useEffect(() => {
     loadList({ tab, search })
       .then((rows) => {
-        setSelectedId((cur) => (cur && rows.some((r) => r.id === cur) ? cur : (rows[0]?.id ?? null)));
+        setSelectedId((cur) => {
+          if (urlId) return rows.some((r) => r.id === urlId) ? urlId : null;
+          if (cur && rows.some((r) => r.id === cur)) return cur;
+          // Keep every page addressable: put the auto-selected conversation in the URL.
+          const first = rows[0]?.id ?? null;
+          if (first) router.replace(`/${BASE_BY_STATUS[status]}/${first}`, { scroll: false });
+          return first;
+        });
       })
       .catch(() => toast("error", "Could not load conversations (mock error)."));
     setVisible(PAGE);
-  }, [loadList, tab, search, status, toast]);
+  }, [loadList, tab, search, status, urlId, router, toast]);
 
   useEffect(() => {
     loadThread(selectedId).catch(() => {});
   }, [selectedId, loadThread]);
+
+  // Selection follows the URL (refresh + back/forward work).
+  useEffect(() => {
+    setSelectedId((cur) => (urlId !== undefined ? urlId : cur));
+  }, [urlId]);
 
   // Fake-live: refresh + toast on incoming messages and status changes.
   const refreshRef = useRef<() => void>(() => {});
@@ -185,7 +213,7 @@ export function InboxView({ status }: { status: ConversationStatus }) {
         selectedId={selectedId}
         onTab={setTab}
         onSearch={setSearch}
-        onSelect={(id) => setSelectedId(id)}
+        onSelect={(id) => router.push(`/${BASE_BY_STATUS[status]}/${id}`, { scroll: false })}
         onLoadMore={() => setVisible((v) => v + PAGE)}
         hasMore={visible < conversations.length}
         title={status === "INBOX" ? "Inbox" : status === "ARCHIVED" ? "Archive" : "Trash"}
@@ -214,7 +242,10 @@ export function InboxView({ status }: { status: ConversationStatus }) {
               getApiClient().updateConversationStatus(selectedId, next),
               next === "ARCHIVED" ? "Conversation archived." : next === "TRASH" ? "Moved to trash." : "Moved back to inbox.",
             );
-            if (next !== statusRef.current) setSelectedId(null);
+            if (next !== statusRef.current) {
+              setSelectedId(null);
+              router.push(`/${BASE_BY_STATUS[next]}`, { scroll: false });
+            }
           }}
           onOpenDetails={() => setDrawerOpen(true)}
           onToggleBlock={() => {

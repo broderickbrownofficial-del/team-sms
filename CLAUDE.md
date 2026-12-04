@@ -24,6 +24,12 @@ Read `docs/SPEC.md`, `docs/DESIGN.md` and this file first.
 
 All screens get data only through one typed client in `apps/web/lib/api`. For now that client returns fake data from `apps/web/mocks` (in-memory, with fake delays and fake errors). Never call `fetch` from a component directly. Later we swap the mock client for the real API without touching screens.
 
+## URLs & ports
+
+- Local dev: team app `apps/web` on **3000** (rewrites `/admin/*` to the admin app), admin panel `apps/admin` on **3001** with Next.js `basePath: "/admin"`, marketing site `apps/site` on **3002**. Open everything through **localhost:3000** so the session (localStorage) is shared.
+- Production: `<domain>` → `apps/site` (F8g); `app.<domain>` → `apps/web` (`/` redirects to `/inbox`, `/login` signs in); `app.<domain>/admin/…` → `apps/admin` (same session; Owner/Admin only — anyone else is redirected to `/inbox`).
+- Every screen has a real URL so refresh and back/forward work: `/inbox/<conversationId>`, `/archive/<id>`, `/trash/<id>`, `/contacts/lists/<listId>`, `/contacts/segments/<id>`, `/bulk/<campaignId>`, `/channels/<channelId>`, `/channels/connect/<type>`.
+
 ## Layout
 
 - `docs/SPEC.md` — full feature specification (source of truth for scope).

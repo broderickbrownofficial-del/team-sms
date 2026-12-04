@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BarChart3,
@@ -17,27 +17,35 @@ import { getApiClient } from "@sms/mock";
 import { Avatar } from "@sms/ui";
 import { ToastProvider } from "@sms/ui";
 
-const TEAM_URL = process.env.NEXT_PUBLIC_TEAM_URL ?? "http://localhost:3001";
+const TEAM_URL = process.env.NEXT_PUBLIC_TEAM_URL ?? "http://localhost:3000";
 
 function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [me, setMe] = useState<{ displayName: string; email: string; role: string } | null>(null);
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
+    // Shares the team app's sign-in session (same origin under /admin).
     getApiClient()
       .getMe()
       .then((m) => {
-        if (!m || (m.role !== "OWNER" && m.role !== "ADMIN")) {
-          router.replace("/login");
+        if (!m) {
+          // Signed out → the team app's sign-in, then back here.
+          window.location.href = `${TEAM_URL}/login?next=${encodeURIComponent("/admin" + (pathname === "/" ? "" : pathname))}`;
+          return;
+        }
+        if (m.role !== "OWNER" && m.role !== "ADMIN") {
+          // Agents never see the admin panel.
+          window.location.href = `${TEAM_URL}/inbox`;
           return;
         }
         setMe(m);
       })
-      .catch(() => router.replace("/login"))
+      .catch(() => {
+        window.location.href = `${TEAM_URL}/login?next=${encodeURIComponent("/admin" + (pathname === "/" ? "" : pathname))}`;
+      })
       .finally(() => setChecked(true));
-  }, [router]);
+  }, [pathname]);
 
   if (!checked || !me) return null;
 
@@ -87,7 +95,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           aria-label="Sign out"
           onClick={async () => {
             await getApiClient().signOut();
-            router.replace("/login");
+            window.location.href = `${TEAM_URL}/login`;
           }}
           className="flex w-[72px] flex-col items-center gap-0.5 rounded-sidebar py-2 text-text-secondary transition-colors hover:text-white"
         >

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   Archive,
@@ -65,9 +66,9 @@ export default function ComponentsPage() {
           <h1 className="text-[17px] font-semibold">Component gallery</h1>
           <p className="text-[13px] text-text-secondary">Design “Focus” — every shared component and its states.</p>
         </div>
-        <a href="/inbox" className="text-[13px] text-blue-strong underline-offset-2 hover:underline">
+        <Link href="/inbox" className="text-[13px] text-blue-strong underline-offset-2 hover:underline">
           ← Back to app
-        </a>
+        </Link>
       </header>
 
       <Section title="Button">

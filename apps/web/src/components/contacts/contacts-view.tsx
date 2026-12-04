@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import { Download, FolderPlus, Import, ListPlus, Ban, CircleCheck, MoreHorizontal } from "lucide-react";
 import type { Contact, ContactList, Segment } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
@@ -21,10 +22,16 @@ import { SegmentBuilder } from "./segment-builder";
 
 export function ContactsView() {
   const toast = useToast();
-  const [sideTab, setSideTab] = useState("lists");
+  const router = useRouter();
+  const params = useParams();
+  // /contacts/lists/<listId> — every view has its own URL.
+  const path = Array.isArray(params.path) ? params.path : [];
+  const urlListId = path[0] === "lists" ? path[1] : null;
+  const urlSegmentId = path[0] === "segments" ? path[1] : null;
+  const [sideTab, setSideTab] = useState(urlSegmentId ? "segments" : "lists");
   const [lists, setLists] = useState<ContactList[]>([]);
   const [segments, setSegments] = useState<Segment[]>([]);
-  const [activeList, setActiveList] = useState<string | null>(null);
+  const [activeList, setActiveList] = useState<string | null>(urlListId ?? null);
   const [activeSegment, setActiveSegment] = useState<Segment | null>(null);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [tags, setTags] = useState<string[]>([]);
@@ -40,21 +47,34 @@ export function ContactsView() {
   const [bulkConfirm, setBulkConfirm] = useState<"block" | "unblock" | null>(null);
 
   const load = useCallback(() => {
-    getApiClient().listLists().then(setLists).catch(() => {});
-    getApiClient()
-      .listSegments()
-      .then(setSegments)
-      .catch(() => {});
-    getApiClient()
-      .listContacts()
-      .then((r) => {
-        setContacts(r.items);
-        setTags(Array.from(new Set(r.items.flatMap((c) => c.tags))).sort());
-      })
-      .catch(() => {});
+    const once = <T,>(call: () => Promise<T>, set: (v: T) => void) =>
+      call().then(set).catch(() => call().then(set).catch(() => {}));
+    once(() => getApiClient().listLists(), setLists);
+    once(() => getApiClient().listSegments(), setSegments);
+    once(() => getApiClient().listContacts(), (r) => {
+      setContacts(r.items);
+      setTags(Array.from(new Set(r.items.flatMap((c) => c.tags))).sort());
+    });
   }, []);
 
   useEffect(load, [load]);
+
+  // Selection follows the URL.
+  useEffect(() => {
+    if (urlSegmentId) {
+      setActiveList(null);
+      getApiClient()
+        .listSegments()
+        .then((segs) => setActiveSegment(segs.find((s) => s.id === urlSegmentId) ?? null))
+        .catch(() => {});
+    } else if (urlListId) {
+      setActiveSegment(null);
+      setActiveList(urlListId);
+    } else {
+      setActiveList(null);
+      setActiveSegment(null);
+    }
+  }, [urlListId, urlSegmentId]);
 
   const filtered = contacts.filter((c) => {
     if (activeList) return c.listIds.includes(activeList);
@@ -120,6 +140,7 @@ export function ContactsView() {
           onClick={() => {
             setActiveList(null);
             setActiveSegment(null);
+            router.push("/contacts", { scroll: false });
           }}
         >
           All contacts <span className="ml-1 font-mono text-[11px] text-text-muted">{contacts.length}</span>
@@ -137,6 +158,7 @@ export function ContactsView() {
                 onClick={() => {
                   setActiveList(l.id);
                   setActiveSegment(null);
+                  router.push(`/contacts/lists/${l.id}`, { scroll: false });
                 }}
               >
                 <span className="truncate">{l.name}</span>
@@ -193,6 +215,7 @@ export function ContactsView() {
                   onClick={() => {
                     setActiveSegment(s);
                     setActiveList(null);
+                    router.push(`/contacts/segments/${s.id}`, { scroll: false });
                   }}
                 >
                   {s.name}

@@ -30,7 +30,7 @@ export function BulkHistory() {
           sortable: true,
           value: (j) => j.name,
           render: (j) => (
-            <Link href={`/bulk-messaging/${j.id}`} className="font-medium text-blue-strong hover:underline">
+            <Link href={`/bulk/${j.id}`} className="font-medium text-blue-strong hover:underline">
               {j.name}
             </Link>
           ),

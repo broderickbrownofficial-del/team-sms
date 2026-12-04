@@ -93,7 +93,7 @@ export function CampaignDetail() {
   return (
     <section className="rounded-bubble border border-border-1 bg-panel">
       <header className="flex h-12 items-center gap-3 border-b border-border-1 px-4">
-        <Link href="/bulk-messaging" className="text-[13px] text-blue-strong hover:underline">
+        <Link href="/bulk" className="text-[13px] text-blue-strong hover:underline">
           ← History
         </Link>
         <h1 className="text-[15px] font-semibold">{job.name}</h1>

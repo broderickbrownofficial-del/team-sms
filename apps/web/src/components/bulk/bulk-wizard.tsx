@@ -191,7 +191,7 @@ export function BulkWizard({
         recipients: preview.recipients.map((r) => ({ phone: r.phone, name: r.name })),
       });
       toast("success", "Campaign created.");
-      router.push(`/bulk-messaging/${job.id}`);
+      router.push(`/bulk/${job.id}`);
     } catch (e) {
       toast("error", e instanceof ApiError ? e.message : "Could not start the campaign.");
     } finally {
