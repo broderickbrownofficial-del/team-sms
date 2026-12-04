@@ -66,8 +66,17 @@ services:
     restart: unless-stopped
     environment:
       WEB_URL: ${WEB_URL:-}
+      ADMIN_PORTAL_URL: http://admin:3001
     depends_on:
       - api
+
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - web
 
   caddy:
     image: caddy:2-alpine

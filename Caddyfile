@@ -1,8 +1,20 @@
+# Bare domain: redirect straight to the sign-in page.
 {$DOMAIN} {
+	redir https://app.{$DOMAIN}/login permanent
+}
+
+# Team app + admin panel on app.<domain>.
+app.{$DOMAIN} {
+	handle /admin/* {
+		reverse_proxy admin:3001
+	}
+	handle /admin {
+		reverse_proxy admin:3001
+	}
 	handle /api/* {
 		reverse_proxy api:3000
 	}
 	handle {
-		reverse_proxy web:3001
+		reverse_proxy web:3000
 	}
 }
