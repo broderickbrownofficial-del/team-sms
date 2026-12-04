@@ -1,5 +1,5 @@
-import AcceptInviteForm from "./form";
+import { SplitAuthCard } from "@/components/auth/split-auth-card";
 
 export default function AcceptInvitePage() {
-  return <AcceptInviteForm />;
+  return <SplitAuthCard initialMode="invite" />;
 }

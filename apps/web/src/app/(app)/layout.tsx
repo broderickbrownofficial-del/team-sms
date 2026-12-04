@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ToastProvider, MotionProvider, AppEntryOverlay } from "@sms/ui";
+import { ToastProvider, AppEntryOverlay } from "@sms/ui";
 import { WorkspaceProvider, useWorkspace } from "@/components/shell/workspace-context";
 import { MeProvider, useMe } from "@/components/shell/me-context";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -55,16 +55,14 @@ function WorkspaceKeyed({ children }: { children: React.ReactNode }) {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <ToastProvider>
-      <MotionProvider>
-        <AppEntryOverlay />
-        <WorkspaceProvider>
+      <AppEntryOverlay />
+      <WorkspaceProvider>
           <WorkspaceKeyed>
             <MeProvider>
               <Guard>{children}</Guard>
             </MeProvider>
-          </WorkspaceKeyed>
-        </WorkspaceProvider>
-      </MotionProvider>
+        </WorkspaceKeyed>
+      </WorkspaceProvider>
     </ToastProvider>
   );
 }
