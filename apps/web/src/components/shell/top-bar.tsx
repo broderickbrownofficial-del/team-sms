@@ -8,7 +8,9 @@ import { can } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
 import { useMe } from "./me-context";
 import { useWorkspace } from "./workspace-context";
-import { useToast } from "@/components/ui/toast";
+import { useToast } from "@sms/ui";
+
+const ADMIN_URL = process.env.NEXT_PUBLIC_ADMIN_URL ?? "http://localhost:3002";
 
 export function TopBar() {
   const { me } = useMe();
@@ -171,13 +173,13 @@ export function TopBar() {
 
             <div className="py-1">
               {can(me?.role ?? "AGENT", "admin.view") ? (
-                <Link
-                  href="/admin-panel"
+                <a
+                  href={ADMIN_URL}
                   onClick={() => setOpen(false)}
                   className="flex items-center gap-2 px-3 py-1.5 text-[13px] hover:bg-cloud-grey"
                 >
                   <ShieldCheck size={15} strokeWidth={1.7} /> Admin panel
-                </Link>
+                </a>
               ) : null}
               <Link
                 href="/settings/profile"

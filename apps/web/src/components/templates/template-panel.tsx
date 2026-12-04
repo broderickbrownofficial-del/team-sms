@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import type { Contact, Template } from "@sms/shared";
-import { resolveTemplate } from "@/lib/template";
+import { resolveTemplate } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
 import { useWorkspace } from "@/components/shell/workspace-context";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@sms/ui";
+import { Input } from "@sms/ui";
 import { TemplateFormModal } from "./template-form";
 
 /** Templates side panel (right of Compose, later Bulk messaging). */

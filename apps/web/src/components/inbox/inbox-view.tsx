@@ -16,7 +16,7 @@ import { ConversationList, type ListTab } from "./conversation-list";
 import { Thread } from "./thread";
 import { Composer } from "./composer";
 import { DetailsDrawer, type DetailsData } from "./details-drawer";
-import { useToast } from "@/components/ui/toast";
+import { useToast } from "@sms/ui";
 
 const PAGE = 20;
 

@@ -1,0 +1,27 @@
+/* Design "Focus" tokens (docs/DESIGN.md) — shared by the web and admin apps. */
+@theme {
+  --color-deep-black: #090d14;
+  --color-charcoal: #171f2b;
+  --color-electric-blue: #1687ff;
+  --color-blue-strong: #0b6fd9;
+  --color-blue-soft: #5aa9ff;
+  --color-cloud-grey: #f1f4f8;
+  --color-panel: #ffffff;
+  --color-border-1: #e1e6ed;
+  --color-border-2: #e8ecf1;
+  --color-border-3: #d9dfe7;
+  --color-text-secondary: #5d6878;
+  --color-text-muted: #7b8696;
+  --color-warning: #b4530b;
+  --color-error: #c9302c;
+  --color-bubble: #dcebff;
+  --color-bubble-border: #c6ddfb;
+  --color-selected-row: #eaf3ff;
+
+  --font-ui: var(--font-geist), Geist, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
+
+  --radius-btn: 6px;
+  --radius-sidebar: 8px;
+  --radius-bubble: 12px;
+}

@@ -10,12 +10,12 @@ import {
 } from "lucide-react";
 import type { Contact, Template, User } from "@sms/shared";
 import { analyzeSms } from "@sms/shared";
-import { Checkbox } from "@/components/ui/checkbox";
-import { IconButton } from "@/components/ui/icon-button";
-import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/components/ui/toast";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@sms/ui";
+import { IconButton } from "@sms/ui";
+import { Textarea } from "@sms/ui";
+import { useToast } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { Input } from "@sms/ui";
 
 const EMOJI = ["👍", "🙏", "😊", "🎉", "👀", "✅", "❌", "📞", "📍", "🚚", "💡", "❤️", "😂", "😅", "🤝", "⏰"];
 const SEGMENT_COST = 0.0079;

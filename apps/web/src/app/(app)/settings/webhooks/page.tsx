@@ -4,13 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Plus, Trash2 } from "lucide-react";
 import type { WebhookInfo } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Input } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
-import { Toggle } from "@/components/ui/toggle";
-import { useToast } from "@/components/ui/toast";
+import { Button } from "@sms/ui";
+import { Checkbox } from "@sms/ui";
+import { ConfirmDialog } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Modal } from "@sms/ui";
+import { Toggle } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 const EVENTS = [
   { id: "message.incoming", label: "Incoming message" },

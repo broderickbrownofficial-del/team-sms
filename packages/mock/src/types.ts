@@ -20,6 +20,7 @@ import type {
   Paginated,
   Preferences,
   WebhookInfo,
+  WorkspaceProvider,
   Role,
   Segment,
   SegmentConditions,
@@ -156,6 +157,30 @@ export interface ApiClient {
   deleteWebhook(id: string): Promise<void>;
   listAuditLog(): Promise<AuditEntry[]>;
   requestWorkspaceDelete(confirmName: string): Promise<void>;
+
+  // Admin app (F8) — Owner/Admin only; agents get 403.
+  getAdminOverview(rangeDays: number, workspaceId: string | "all"): Promise<AdminStats>;
+  listAdminMemberships(): Promise<Array<{
+    user: { id: string; email: string; displayName: string; status: string };
+    workspaceId: string;
+    workspaceName: string;
+    role: string;
+    status: string;
+    lastSignInAt: string | null;
+  }>>;
+  inviteAdminUser(email: string, role: Role, workspaceId: string): Promise<void>;
+  setAdminUserDisabled(userId: string, disabled: boolean): Promise<void>;
+  resetAdminPassword(userId: string): Promise<void>;
+  signOutAdminEverywhere(userId: string): Promise<void>;
+  createWorkspaceAdmin(name: string, provider: WorkspaceProvider, number: string): Promise<Workspace>;
+  setWorkspaceBulkServiceAdmin(workspaceId: string, sid: string | null): Promise<void>;
+  addMemberToWorkspace(workspaceId: string, email: string, role: Role): Promise<void>;
+  removeMemberFromWorkspace(workspaceId: string, userId: string): Promise<void>;
+  listOptOuts(): Promise<Array<{ workspaceId: string; workspaceName: string; contactId: string; phone: string; keyword: string | null; at: string }>>;
+  listGlobalBlocks(): Promise<string[]>;
+  addGlobalBlock(phone: string): Promise<void>;
+  removeGlobalBlock(phone: string): Promise<void>;
+  listAuditLogAdmin(workspaceId: string | "all", person: string | null, action: string | null): Promise<Array<AuditEntry & { workspaceName: string }>>;
 
   // Auto actions, follow-ups, internal chat (SPEC › respective sections).
   listAutoActions(): Promise<AutoActionRule[]>;

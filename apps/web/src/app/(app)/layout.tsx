@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ToastProvider } from "@/components/ui/toast";
+import { ToastProvider } from "@sms/ui";
 import { WorkspaceProvider, useWorkspace } from "@/components/shell/workspace-context";
 import { MeProvider, useMe } from "@/components/shell/me-context";
 import { Sidebar } from "@/components/shell/sidebar";

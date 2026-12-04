@@ -3,16 +3,16 @@
 import { useState } from "react";
 import { CalendarClock, Send } from "lucide-react";
 import type { Contact, ContactList, FollowUp, Note } from "@sms/shared";
-import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Drawer } from "@/components/ui/drawer";
-import { Input } from "@/components/ui/input";
-import { Tabs } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
-import { Toggle } from "@/components/ui/toggle";
-import { useToast } from "@/components/ui/toast";
-import { relative } from "@/lib/time";
+import { Avatar } from "@sms/ui";
+import { Badge } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { Drawer } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Tabs } from "@sms/ui";
+import { Textarea } from "@sms/ui";
+import { Toggle } from "@sms/ui";
+import { useToast } from "@sms/ui";
+import { relative } from "@sms/ui/time";
 
 export interface DetailsData {
   contact: Contact;

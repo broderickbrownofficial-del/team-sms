@@ -1,5 +1,5 @@
 import { PhoneCall } from "lucide-react";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@sms/ui";
 
 export default function BulkCallingPage() {
   return (

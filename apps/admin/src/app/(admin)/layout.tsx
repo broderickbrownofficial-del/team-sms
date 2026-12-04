@@ -1,0 +1,118 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import {
+  BarChart3,
+  Building2,
+  ExternalLink,
+  Hash,
+  LogOut,
+  ScrollText,
+  ShieldX,
+  Users,
+} from "lucide-react";
+import { getApiClient } from "@sms/mock";
+import { Avatar } from "@sms/ui";
+import { ToastProvider } from "@sms/ui";
+
+const TEAM_URL = process.env.NEXT_PUBLIC_TEAM_URL ?? "http://localhost:3001";
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [me, setMe] = useState<{ displayName: string; email: string; role: string } | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  useEffect(() => {
+    getApiClient()
+      .getMe()
+      .then((m) => {
+        if (!m || (m.role !== "OWNER" && m.role !== "ADMIN")) {
+          router.replace("/login");
+          return;
+        }
+        setMe(m);
+      })
+      .catch(() => router.replace("/login"))
+      .finally(() => setChecked(true));
+  }, [router]);
+
+  if (!checked || !me) return null;
+
+  const isOwner = me.role === "OWNER";
+  const items = [
+    { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
+    ...(isOwner ? [{ href: "/workspaces", label: "Workspaces", icon: Building2 }] : []),
+    { href: "/team", label: "Team", icon: Users },
+    { href: "/numbers", label: "Numbers", icon: Hash },
+    { href: "/optouts", label: "Opt-outs", icon: ShieldX },
+    { href: "/audit", label: "Audit log", icon: ScrollText },
+  ];
+
+  return (
+    <div className="min-h-screen bg-cloud-grey">
+      <nav aria-label="Admin" className="fixed inset-y-0 left-0 z-30 flex w-[84px] flex-col items-center gap-0.5 bg-deep-black py-3">
+        <span className="mb-3 block size-8 rounded-lg bg-electric-blue" aria-label="Admin panel" />
+        {items.map((item) => {
+          const active = pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              title={item.label}
+              aria-current={active ? "page" : undefined}
+              className={`flex w-[72px] flex-col items-center gap-0.5 rounded-sidebar py-2 transition-colors ${
+                active ? "bg-charcoal text-white" : "text-text-secondary hover:text-white"
+              }`}
+            >
+              <item.icon size={19} strokeWidth={1.7} className={active ? "text-blue-soft" : ""} />
+              <span className="text-center text-[10px] leading-3">{item.label}</span>
+            </Link>
+          );
+        })}
+        <div className="flex-1" />
+        <a
+          href={TEAM_URL}
+          title="Open team app"
+          className="flex w-[72px] flex-col items-center gap-0.5 rounded-sidebar py-2 text-text-secondary transition-colors hover:text-white"
+        >
+          <ExternalLink size={19} strokeWidth={1.7} />
+          <span className="text-center text-[10px] leading-3">Team app</span>
+        </a>
+        <button
+          type="button"
+          title="Sign out"
+          aria-label="Sign out"
+          onClick={async () => {
+            await getApiClient().signOut();
+            router.replace("/login");
+          }}
+          className="flex w-[72px] flex-col items-center gap-0.5 rounded-sidebar py-2 text-text-secondary transition-colors hover:text-white"
+        >
+          <LogOut size={19} strokeWidth={1.7} />
+          <span className="text-center text-[10px] leading-3">Sign out</span>
+        </button>
+        <span className="mt-2" title={`${me.displayName} (${me.role.toLowerCase()})`}>
+          <Avatar name={me.displayName} size="sm" />
+        </span>
+      </nav>
+      <div className="pl-[84px]">
+        <header className="flex h-12 items-center gap-3 border-b border-border-1 bg-panel px-5">
+          <span className="text-[14px] font-semibold">Admin panel</span>
+          <span className="text-[12px] text-text-muted">{me.displayName} · {me.role.toLowerCase()}</span>
+        </header>
+        <main className="p-6">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <ToastProvider>
+      <Shell>{children}</Shell>
+    </ToastProvider>
+  );
+}

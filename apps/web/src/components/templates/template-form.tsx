@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { Template } from "@sms/shared";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Modal } from "@sms/ui";
+import { Textarea } from "@sms/ui";
 
 export interface TemplateFormProps {
   open: boolean;

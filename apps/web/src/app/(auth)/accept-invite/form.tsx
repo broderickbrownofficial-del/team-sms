@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, ShieldX } from "lucide-react";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Badge } from "@sms/ui";
 
 /**
  * Accept-invite: opened from the one-time link the Owner/Admin emailed.

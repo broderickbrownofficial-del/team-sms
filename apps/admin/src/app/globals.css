@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@import "@sms/ui/tokens.css";
+
+body {
+  background: var(--color-cloud-grey);
+  color: var(--color-charcoal);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+*:focus-visible {
+  outline: none;
+  border-color: var(--color-blue-strong);
+}

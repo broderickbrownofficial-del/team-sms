@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 import type { Preferences } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
+import { Checkbox } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 export default function PreferencesPage() {
   const toast = useToast();

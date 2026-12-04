@@ -5,15 +5,15 @@ import { AlertTriangle, CheckCircle2, FileSpreadsheet } from "lucide-react";
 import type { ContactList } from "@sms/shared";
 import { normalizePhone } from "@sms/shared";
 import { ApiError, getApiClient, type ImportProgress } from "@/lib/api/client";
-import { parseSheet, type ParsedSheet } from "@/lib/import-file";
+import { parseSheet, type ParsedSheet } from "@sms/ui/import-file";
 import { COUNTRIES } from "@/lib/countries";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { FileDrop } from "@/components/ui/file-drop";
-import { Input } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
-import { Select } from "@/components/ui/select";
-import { useToast } from "@/components/ui/toast";
+import { Button } from "@sms/ui";
+import { Checkbox } from "@sms/ui";
+import { FileDrop } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Modal } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 type Mapping = "IGNORE" | "NAME" | "PHONE" | "CUSTOM";
 

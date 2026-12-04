@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { useToast } from "@/components/ui/toast";
+import { Button } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 const TIMEZONES = ["Asia/Karachi", "Asia/Dubai", "Europe/London", "America/New_York", "America/Chicago", "UTC"];
 

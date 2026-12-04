@@ -5,18 +5,18 @@ import { Ban, KeyRound, LogOut, RotateCcw, Send, Shield, ShieldX, UserPlus, X } 
 import { can, type Invite, type Membership, type Role } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
 import { useMe } from "@/components/shell/me-context";
-import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { DataTable } from "@/components/ui/data-table";
-import { EmptyState } from "@/components/ui/empty-state";
-import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
-import { Select } from "@/components/ui/select";
-import { Tabs } from "@/components/ui/tabs";
-import { useToast } from "@/components/ui/toast";
+import { Avatar } from "@sms/ui";
+import { Badge } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { ConfirmDialog } from "@sms/ui";
+import { DataTable } from "@sms/ui";
+import { EmptyState } from "@sms/ui";
+import { IconButton } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Modal } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { Tabs } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 function dateCell(iso: string | null): string {
   if (!iso) return "—";

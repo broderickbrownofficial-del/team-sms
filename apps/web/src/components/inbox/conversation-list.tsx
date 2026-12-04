@@ -3,10 +3,10 @@
 import { useEffect, useRef } from "react";
 import { Check, Search } from "lucide-react";
 import type { Conversation } from "@sms/shared";
-import { Input } from "@/components/ui/input";
-import { Tabs } from "@/components/ui/tabs";
-import { Avatar } from "@/components/ui/avatar";
-import { relative } from "@/lib/time";
+import { Input } from "@sms/ui";
+import { Tabs } from "@sms/ui";
+import { Avatar } from "@sms/ui";
+import { relative } from "@sms/ui/time";
 
 export type ListTab = "all" | "unread" | "mine" | "unassigned";
 

@@ -1,0 +1,45 @@
+{
+  "name": "@sms/ui",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sms/shared": "workspace:*",
+    "xlsx": "^0.18.5"
+  },
+  "peerDependencies": {
+    "lucide-react": ">=0.400",
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "typescript": "^5.7.3"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./time": {
+      "types": "./src/time.ts",
+      "default": "./src/time.ts"
+    },
+    "./import-file": {
+      "types": "./src/import-file.ts",
+      "default": "./src/import-file.ts"
+    },
+    "./src/*": {
+      "types": "./src/*",
+      "default": "./src/*"
+    },
+    "./tokens.css": {
+      "style": "./src/tokens.css",
+      "default": "./src/tokens.css"
+    }
+  }
+}

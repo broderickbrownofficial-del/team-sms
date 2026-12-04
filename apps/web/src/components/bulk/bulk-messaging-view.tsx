@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ContactList, Segment, Template } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
-import { Tabs } from "@/components/ui/tabs";
+import { Tabs } from "@sms/ui";
 import { useWorkspace } from "@/components/shell/workspace-context";
 import { BulkWizard } from "@/components/bulk/bulk-wizard";
 import { BulkHistory } from "@/components/bulk/bulk-history";

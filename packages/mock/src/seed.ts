@@ -328,6 +328,7 @@ function buildPartition(
       workspaceId: def.id,
       name: cdef.name,
       via: "BULK_SERVICE",
+      createdById: "u-mike",
       body: j === 2 ? "{{first_name}}, need a dump truck rental this month? Reply QUOTE for a same-day price." : "Sale this week only — 20% off. Reply STOP to opt out.",
       status: "COMPLETED",
       schedule: { at: null, dripCount: null, dripMinutes: null, windowStart: "09:00", windowEnd: "19:00", windowOff: false },
@@ -471,21 +472,24 @@ function buildAdminStats(
   return (rangeDays: number) => {
     const from = Date.now() - rangeDays * 86_400_000;
 
-    const perDay = new Map<string, { delivered: number; undelivered: number; failed: number }>();
-    const bump = (iso: string, key: "delivered" | "undelivered" | "failed") => {
+    const perDay = new Map<string, { sent: number; delivered: number; undelivered: number; failed: number }>();
+    const bump = (iso: string, key: "sent" | "delivered" | "undelivered" | "failed") => {
       const date = iso.slice(0, 10);
-      const row = perDay.get(date) ?? { delivered: 0, undelivered: 0, failed: 0 };
+      const row = perDay.get(date) ?? { sent: 0, delivered: 0, undelivered: 0, failed: 0 };
       row[key]++;
       perDay.set(date, row);
     };
+    const bumpSent = (iso: string) => bump(iso, "sent");
     for (const r of bulkRecipients) {
       if (!r.sentAt || new Date(r.sentAt).getTime() < from) continue;
+      bumpSent(r.sentAt);
       if (r.status === "DELIVERED") bump(r.sentAt, "delivered");
       else if (r.status === "UNDELIVERED") bump(r.sentAt, "undelivered");
       else if (r.status === "FAILED") bump(r.sentAt, "failed");
     }
     for (const m of messages) {
-      if (m.direction !== "OUTBOUND" || new Date(m.createdAt).getTime() < from) continue;
+      if (m.direction !== "OUTBOUND" || new Date(m.createdAt).getTime() < from || m.status === "QUEUED") continue;
+      bumpSent(m.createdAt);
       if (m.status === "DELIVERED") bump(m.createdAt, "delivered");
       else if (m.status === "UNDELIVERED") bump(m.createdAt, "undelivered");
       else if (m.status === "FAILED") bump(m.createdAt, "failed");
@@ -505,7 +509,7 @@ function buildAdminStats(
 
     const wsRow = { sent: 0, delivered: 0, failed: 0, undelivered: 0, lastActivityAt: null as string | null };
     for (const m of messages) {
-      if (m.direction !== "OUTBOUND") continue;
+      if (m.direction !== "OUTBOUND" || new Date(m.createdAt).getTime() < from) continue;
       if (m.status === "DELIVERED") wsRow.delivered++;
       else if (m.status === "FAILED") wsRow.failed++;
       else if (m.status === "UNDELIVERED") wsRow.undelivered++;
@@ -513,25 +517,37 @@ function buildAdminStats(
       if (!wsRow.lastActivityAt || m.createdAt > wsRow.lastActivityAt) wsRow.lastActivityAt = m.createdAt;
     }
     for (const r of bulkRecipients) {
-      if (!r.sentAt) continue;
+      if (!r.sentAt || new Date(r.sentAt).getTime() < from) continue;
       if (r.status === "DELIVERED") wsRow.delivered++;
       else if (r.status === "FAILED") wsRow.failed++;
       else if (r.status === "UNDELIVERED") wsRow.undelivered++;
       wsRow.sent++;
     }
 
+    // Bulk sends attribute to whoever started the job.
+    const creatorOf = new Map(bulkJobs.map((j) => [j.id, j.createdById ?? "u-mike"]));
+    const bulkByUser = new Map<string, BulkJobRecipient[]>();
+    for (const r of bulkRecipients) {
+      if (!r.sentAt || new Date(r.sentAt).getTime() < from) continue;
+      const creator = creatorOf.get(r.jobId) ?? "u-mike";
+      const list = bulkByUser.get(creator) ?? [];
+      list.push(r);
+      bulkByUser.set(creator, list);
+    }
+
     const team = users
-      .filter((u) => messages.some((m) => m.senderUserId === u.id) || u.role === "ADMIN" || u.role === "OWNER")
+      .filter((u) => messages.some((m) => m.senderUserId === u.id) || bulkByUser.has(u.id) || u.role === "ADMIN" || u.role === "OWNER")
       .map((u) => {
-        const mine = messages.filter((m) => m.senderUserId === u.id && new Date(m.createdAt).getTime() >= from);
+        const mine = messages.filter((m) => m.senderUserId === u.id && new Date(m.createdAt).getTime() >= from && m.status !== "QUEUED");
+        const bulk = bulkByUser.get(u.id) ?? [];
         return {
           userId: u.id,
           displayName: u.displayName,
           role: u.role,
           status: "ACTIVE" as const,
-          sent: mine.length,
-          delivered: mine.filter((m) => m.status === "DELIVERED").length,
-          failed: mine.filter((m) => m.status === "FAILED").length,
+          sent: mine.length + bulk.length,
+          delivered: mine.filter((m) => m.status === "DELIVERED").length + bulk.filter((r) => r.status === "DELIVERED").length,
+          failed: mine.filter((m) => m.status === "FAILED").length + bulk.filter((r) => r.status === "FAILED").length,
           optOuts: 0,
           repliesHandled: mine.filter((m) => m.direction === "OUTBOUND").length,
           lastSignInAt: u.lastSignInAt,
@@ -554,7 +570,7 @@ function buildAdminStats(
     type Totals = { sent: number; delivered: number; failed: number; undelivered: number; optOuts: number; replies: number };
     const totals = Array.from(perDay.values()).reduce<Totals>(
       (acc, d) => ({
-        sent: acc.sent + d.delivered + d.undelivered + d.failed,
+        sent: acc.sent + d.sent,
         delivered: acc.delivered + d.delivered,
         failed: acc.failed + d.failed,
         undelivered: acc.undelivered + d.undelivered,

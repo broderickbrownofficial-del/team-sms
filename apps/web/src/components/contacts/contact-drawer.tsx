@@ -3,14 +3,14 @@
 import { useEffect, useState } from "react";
 import type { Contact, ContactList } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Drawer } from "@/components/ui/drawer";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { Toggle } from "@/components/ui/toggle";
-import { useToast } from "@/components/ui/toast";
+import { Avatar } from "@sms/ui";
+import { Badge } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { Drawer } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { Toggle } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 const CONSENT_SOURCES = ["IMPORT", "INBOUND_TEXT", "WEB_FORM", "MANUAL", "API"] as const;
 

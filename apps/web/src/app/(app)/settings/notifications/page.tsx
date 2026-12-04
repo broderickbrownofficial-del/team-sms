@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import type { Membership } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
+import { Checkbox } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 export default function NotificationsPage() {
   const toast = useToast();

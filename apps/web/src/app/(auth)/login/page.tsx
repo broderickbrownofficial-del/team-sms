@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@sms/ui";
+import { Input } from "@sms/ui";
 
 /**
  * Sign in: email + password, then a 6-digit code "emailed" to you.

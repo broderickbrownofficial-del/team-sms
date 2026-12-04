@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState } from "@sms/ui";
 import type { LucideIcon } from "lucide-react";
 
 export function PlaceholderPage({

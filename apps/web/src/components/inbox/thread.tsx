@@ -13,13 +13,13 @@ import {
   UserPlus,
 } from "lucide-react";
 import type { Contact, Conversation, Membership, Message, Note } from "@sms/shared";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
-import { Modal } from "@/components/ui/modal";
-import { Select } from "@/components/ui/select";
-import { StatusText } from "@/components/ui/status-text";
-import { clock, dayLabel, relative, theirTime } from "@/lib/time";
+import { Badge } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { IconButton } from "@sms/ui";
+import { Modal } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { StatusText } from "@sms/ui";
+import { clock, dayLabel, relative, theirTime } from "@sms/ui/time";
 
 export interface ThreadProps {
   data: {

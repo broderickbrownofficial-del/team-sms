@@ -5,11 +5,11 @@ import { ShieldX } from "lucide-react";
 import { ApiError, getApiClient } from "@/lib/api/client";
 import { useMe } from "@/components/shell/me-context";
 import { useWorkspace } from "@/components/shell/workspace-context";
-import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
-import { useToast } from "@/components/ui/toast";
+import { Button } from "@sms/ui";
+import { ConfirmDialog } from "@sms/ui";
+import { EmptyState } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 export default function DeleteWorkspacePage() {
   const { me } = useMe();

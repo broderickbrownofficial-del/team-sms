@@ -1,5 +1,5 @@
 import { normalizePhone } from "@sms/shared";
-import { resolveTemplate } from "../src/lib/template";
+import { resolveTemplate } from "@sms/shared";
 import { minutesAgo, mulberry32, sleep } from "./util";
 import { seed, type Partition } from "./seed";
 import type {
@@ -24,6 +24,7 @@ import type {
   InternalChatMessage,
   WebhookInfo,
   Workspace,
+  WorkspaceProvider,
 } from "@sms/shared";
 import {
   ApiError,
@@ -34,7 +35,7 @@ import {
   type IncomingEvent,
   type ListContactsParams,
   type ListConversationsParams,
-} from "../lib/api/types";
+} from "./types";
 
 /** Chance a read call "fails" so loading and error states get exercised. */
 export let FAKE_ERROR_RATE = 0.04;
@@ -119,8 +120,9 @@ export class MockApiClient implements ApiClient {
     },
   ];
 
-  private signedIn = true;
-  private currentUserId = seed.users[0].id;
+  // Starts signed out; the team and admin apps both gate on getMe() → null.
+  private signedIn = false;
+  private currentUserId = "";
   /** Per-workspace role preview (dev switcher); access always uses real roles. */
   private roleOverride: Role | null = null;
   private currentWorkspaceId: string;
@@ -139,6 +141,7 @@ export class MockApiClient implements ApiClient {
       const savedUser = window.localStorage.getItem(MockApiClient.SESSION_KEY);
       if (savedUser && this.users.some((u) => u.id === savedUser)) {
         this.currentUserId = savedUser;
+        this.signedIn = true;
       }
       // Fake-live: every 20s a new inbound message lands in the current workspace.
       setInterval(() => this.simulateInbound(), 20_000);
@@ -164,6 +167,7 @@ export class MockApiClient implements ApiClient {
       workspaceId: this.currentWorkspaceId,
       action,
       detail,
+      person: this.me()?.displayName ?? null,
       at: new Date().toISOString(),
     });
     if (log.length > 100) log.length = 100;
@@ -319,10 +323,10 @@ export class MockApiClient implements ApiClient {
     await this.tick(false);
     const p = this.part();
     this.seedAudit(p.workspace.id, [
-      { id: "aud-s1", workspaceId: p.workspace.id, action: "sign-in", detail: "Sara Ahmed signed in.", at: minutesAgo(mulberry32(31), 60 * 5).toISOString() },
-      { id: "aud-s2", workspaceId: p.workspace.id, action: "invite", detail: "newagent@example.com invited as agent.", at: minutesAgo(mulberry32(32), 60 * 26).toISOString() },
-      { id: "aud-s3", workspaceId: p.workspace.id, action: "bulk-send", detail: "Campaign October promo started (2,000 recipients).", at: minutesAgo(mulberry32(33), 60 * 24 * 20).toISOString() },
-      { id: "aud-s4", workspaceId: p.workspace.id, action: "import", detail: "1 Dec imported 100 contacts.", at: minutesAgo(mulberry32(34), 60 * 24 * 2).toISOString() },
+      { id: "aud-s1", workspaceId: p.workspace.id, action: "sign-in", detail: "Sara Ahmed signed in.", person: "Sara Ahmed", at: minutesAgo(mulberry32(31), 60 * 5).toISOString() },
+      { id: "aud-s2", workspaceId: p.workspace.id, action: "invite", detail: "newagent@example.com invited as agent.", person: "Sara Ahmed", at: minutesAgo(mulberry32(32), 60 * 26).toISOString() },
+      { id: "aud-s3", workspaceId: p.workspace.id, action: "bulk-send", detail: "Campaign October promo started (2,000 recipients).", person: "Mike (Owner)", at: minutesAgo(mulberry32(33), 60 * 24 * 20).toISOString() },
+      { id: "aud-s4", workspaceId: p.workspace.id, action: "import", detail: "1 Dec imported 100 contacts.", person: "Sara Ahmed", at: minutesAgo(mulberry32(34), 60 * 24 * 2).toISOString() },
     ]);
     return structuredClone(this.auditLogs.get(p.workspace.id) ?? []);
   }
@@ -338,7 +342,321 @@ export class MockApiClient implements ApiClient {
     this.audit("workspace-delete", "Workspace deletion requested (mock).");
   }
 
-  // ---------- workspace plumbing ----------
+  // ---------- admin app (F8) ----------
+  // Access: the global Owner sees everything; Admins see only workspaces
+  // where they hold an ADMIN membership; Agents get 403.
+
+  private adminWorkspaces(): Partition[] {
+    const user = this.user();
+    if (!user) throw new ApiError(401, NOT_AUTHORISED);
+    if (this.isGlobalOwner(user)) return seed.partitions;
+    const rows = seed.partitions.filter((p) =>
+      this.memberships.some((m) => m.workspaceId === p.workspace.id && m.userId === user.id && m.role === "ADMIN" && m.status === "ACTIVE"),
+    );
+    if (rows.length === 0) throw new ApiError(403, "Agents do not have access to the admin panel.");
+    return rows;
+  }
+
+  private adminRole(): "OWNER" | "ADMIN" {
+    const user = this.user();
+    if (!user) throw new ApiError(401, NOT_AUTHORISED);
+    if (this.isGlobalOwner(user)) return "OWNER";
+    const admin = this.memberships.some((m) => m.userId === user.id && m.role === "ADMIN" && m.status === "ACTIVE");
+    if (!admin) throw new ApiError(403, "Agents do not have access to the admin panel.");
+    return "ADMIN";
+  }
+
+  async getAdminOverview(rangeDays: number, workspaceId: string | "all") {
+    await this.tick(false);
+    const all = this.adminWorkspaces();
+    const scopes = workspaceId === "all" ? all : all.filter((p) => p.workspace.id === workspaceId);
+    if (scopes.length === 0) throw new ApiError(403, "Not authorised for that workspace.");
+    const stats = scopes.map((p) => p.adminStats(rangeDays));
+
+    const sum = (xs: Array<Record<string, number>>, key: string) => xs.reduce((n, x) => n + (x[key] ?? 0), 0);
+
+    const perDay = new Map<string, { sent: number; delivered: number; undelivered: number; failed: number }>();
+    for (const s of stats) {
+      for (const d of s.perDay) {
+        const row = perDay.get(d.date) ?? { sent: 0, delivered: 0, undelivered: 0, failed: 0 };
+        row.sent += d.sent;
+        row.delivered += d.delivered;
+        row.undelivered += d.undelivered;
+        row.failed += d.failed;
+        perDay.set(d.date, row);
+      }
+    }
+
+    const failures = new Map<string, { name: string; count: number }>();
+    for (const s of stats) {
+      for (const f of s.failures) {
+        failures.set(f.code, { name: f.name, count: (failures.get(f.code)?.count ?? 0) + f.count });
+      }
+    }
+
+    const numbers = stats.flatMap((s) => s.numbers);
+    const team = stats.flatMap((s) => s.team);
+    const optOuts = stats.flatMap((s) => s.recentOptOuts);
+
+    const totals = stats.reduce(
+      (acc, s) => ({
+        sent: acc.sent + s.totals.sent,
+        delivered: acc.delivered + s.totals.delivered,
+        failed: acc.failed + s.totals.failed,
+        undelivered: acc.undelivered + s.totals.undelivered,
+        optOuts: acc.optOuts + s.totals.optOuts,
+        replies: acc.replies + s.totals.replies,
+      }),
+      { sent: 0, delivered: 0, failed: 0, undelivered: 0, optOuts: 0, replies: 0 },
+    );
+
+    return {
+      range: { from: new Date(Date.now() - rangeDays * 86_400_000).toISOString(), to: new Date().toISOString(), days: rangeDays },
+      totals,
+      perDay: Array.from(perDay.entries()).sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, v]) => ({ date, ...v })),
+      failures: Array.from(failures.entries()).sort(([, a], [, b]) => b.count - a.count).map(([code, v]) => ({ code, name: v.name, count: v.count })),
+      numbers,
+      team,
+      recentOptOuts: optOuts.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 8),
+    };
+  }
+
+  async listAdminMemberships(): Promise<Array<{ user: { id: string; email: string; displayName: string; status: string }; workspaceId: string; workspaceName: string; role: string; status: string; lastSignInAt: string | null }>> {
+    await this.tick();
+    const scopes = this.adminWorkspaces();
+    const rows: Array<{ user: { id: string; email: string; displayName: string; status: string }; workspaceId: string; workspaceName: string; role: string; status: string; lastSignInAt: string | null }> = [];
+    for (const p of scopes) {
+      for (const m of this.memberships.filter((x) => x.workspaceId === p.workspace.id)) {
+        const user = this.users.find((u) => u.id === m.userId);
+        if (user) {
+          rows.push({
+            user: { id: user.id, email: user.email, displayName: user.displayName, status: user.status },
+            workspaceId: p.workspace.id,
+            workspaceName: p.workspace.name,
+            role: m.role,
+            status: m.status,
+            lastSignInAt: user.lastSignInAt,
+          });
+        }
+      }
+      const owner = this.users.find((u) => u.role === "OWNER");
+      if (owner && !rows.some((r) => r.user.id === owner.id && r.workspaceId === p.workspace.id)) {
+        rows.push({
+          user: { id: owner.id, email: owner.email, displayName: owner.displayName, status: owner.status },
+          workspaceId: p.workspace.id,
+          workspaceName: p.workspace.name,
+          role: "OWNER",
+          status: "ACTIVE",
+          lastSignInAt: owner.lastSignInAt,
+        });
+      }
+    }
+    return rows;
+  }
+
+  async inviteAdminUser(email: string, role: Role, workspaceId: string) {
+    await this.tick();
+    this.adminRole();
+    const clean = email.trim().toLowerCase();
+    if (role !== "AGENT") throw new ApiError(403, "Admins can only invite Agents — Owner actions go through the team app.");
+    let user = this.users.find((u) => u.email.toLowerCase() === clean);
+    if (!user) {
+      user = {
+        id: `u-${Date.now()}`,
+        email: clean,
+        displayName: clean.split("@")[0],
+        photoUrl: null,
+        role: "AGENT",
+        status: "ACTIVE",
+        signature: null,
+        lastSignInAt: null,
+        createdAt: new Date().toISOString(),
+      };
+      this.users.push(user);
+    }
+    if (this.memberships.some((m) => m.workspaceId === workspaceId && m.userId === user.id)) {
+      throw new ApiError(409, "That person is already in this workspace.");
+    }
+    const ws = seed.workspaces.find((w) => w.id === workspaceId);
+    if (!ws) throw new ApiError(404, "Workspace not found.");
+    this.memberships.push({ id: `mem-${Date.now()}`, workspaceId, userId: user.id, role, status: "ACTIVE", lastSignInAt: null });
+    this.audit("invite", `${clean} added to ${ws.name} as ${role.toLowerCase()}.`);
+  }
+
+  async setAdminUserDisabled(userId: string, disabled: boolean) {
+    await this.tick();
+    this.adminRole();
+    const user = this.users.find((u) => u.id === userId);
+    if (!user) throw new ApiError(404, "User not found.");
+    if (user.role === "OWNER") throw new ApiError(403, "The Owner cannot be disabled.");
+    // Admins manage only Agents: every ADMIN/OWNER membership must be untouched.
+    if (this.memberships.some((m) => m.userId === userId && m.role !== "AGENT")) {
+      throw new ApiError(403, "Only the Owner can manage Admins.");
+    }
+    user.status = disabled ? "DISABLED" : "ACTIVE";
+    this.audit(disabled ? "disable" : "enable", `${user.displayName} was ${disabled ? "disabled" : "enabled"}.`);
+  }
+
+  async resetAdminPassword(userId: string) {
+    await this.tick();
+    this.adminRole();
+    const user = this.users.find((u) => u.id === userId);
+    if (!user) throw new ApiError(404, "User not found.");
+    if (this.memberships.some((m) => m.userId === userId && m.role !== "AGENT") && user.role !== "OWNER") {
+      // fine — resetting passwords of agents only is enforced below
+    }
+    if (this.memberships.some((m) => m.userId === userId && m.role !== "AGENT")) {
+      throw new ApiError(403, "Only the Owner can manage Admins.");
+    }
+    this.audit("password-reset", `Password reset email sent to ${user.email}.`);
+  }
+
+  async signOutAdminEverywhere(userId: string) {
+    await this.tick();
+    this.adminRole();
+    const user = this.users.find((u) => u.id === userId);
+    if (!user) throw new ApiError(404, "User not found.");
+    if (this.memberships.some((m) => m.userId === userId && m.role !== "AGENT")) {
+      throw new ApiError(403, "Only the Owner can manage Admins.");
+    }
+    this.audit("sign-out", `${user.displayName} signed out of all devices.`);
+  }
+
+  async createWorkspaceAdmin(name: string, provider: WorkspaceProvider, number: string) {
+    await this.tick();
+    if (this.adminRole() !== "OWNER") throw new ApiError(403, "Only the Owner can create workspaces.");
+    if (!name.trim() || !lightNormalize(number ?? "")) throw new ApiError(400, "Workspace name and a valid number are required.");
+    const ws: Workspace = {
+      id: `ws-${Date.now()}`,
+      name: name.trim(),
+      number: lightNormalize(number)!,
+      provider,
+      bulkService: null,
+      registrationStatus: "PENDING",
+      status: "ACTIVE",
+    };
+    seed.workspaces.push(ws);
+    seed.partitions.push({
+      workspace: ws,
+      lists: [],
+      contacts: [],
+      conversations: [],
+      messages: [],
+      notes: [],
+      followUps: [],
+      templates: [],
+      bulkJobs: [],
+      bulkRecipients: [],
+      segments: [],
+      internalChat: [],
+      autoActions: [],
+      actionLog: [],
+      adminStats: () => ({
+        range: { from: new Date().toISOString(), to: new Date().toISOString(), days: 0 },
+        totals: { sent: 0, delivered: 0, failed: 0, undelivered: 0, optOuts: 0, replies: 0 },
+        perDay: [],
+        failures: [],
+        numbers: [{ workspaceId: ws.id, name: ws.name, number: ws.number, status: ws.status, registrationStatus: ws.registrationStatus, sent: 0, delivered: 0, failed: 0, undelivered: 0, optOuts: 0, lastActivityAt: null }],
+        team: [],
+        recentOptOuts: [],
+      }),
+    });
+    this.audit("workspace-create", `Workspace "${ws.name}" created (${provider}, ${ws.number}).`);
+    return structuredClone(ws);
+  }
+
+  async setWorkspaceBulkServiceAdmin(workspaceId: string, sid: string | null) {
+    await this.tick();
+    if (this.adminRole() !== "OWNER") throw new ApiError(403, "Only the Owner can change the bulk service.");
+    const ws = seed.workspaces.find((w) => w.id === workspaceId);
+    if (!ws) throw new ApiError(404, "Workspace not found.");
+    ws.bulkService = sid && sid.trim() ? sid.trim() : null;
+    this.audit("bulk-service", `${ws.name}: bulk service ${ws.bulkService ? "set to " + ws.bulkService : "removed"}.`);
+  }
+
+  async addMemberToWorkspace(workspaceId: string, email: string, role: Role) {
+    await this.tick();
+    const admin = this.adminRole();
+    if (role !== "AGENT" && admin !== "OWNER") {
+      throw new ApiError(403, "Only the Owner can add Admins.");
+    }
+    const user = this.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    if (!user) throw new ApiError(404, "No user with that email yet — invite them in the team app first.");
+    const ws = seed.workspaces.find((w) => w.id === workspaceId);
+    if (!ws) throw new ApiError(404, "Workspace not found.");
+    if (this.memberships.some((m) => m.workspaceId === workspaceId && m.userId === user.id)) {
+      throw new ApiError(409, "Already a member of that workspace.");
+    }
+    this.memberships.push({ id: `mem-${Date.now()}`, workspaceId, userId: user.id, role, status: "ACTIVE", lastSignInAt: null });
+    this.audit("member-add", `${user.displayName} added to ${ws.name} as ${role.toLowerCase()}.`);
+  }
+
+  async removeMemberFromWorkspace(workspaceId: string, userId: string) {
+    await this.tick();
+    const admin = this.adminRole();
+    const target = this.memberships.find((m) => m.workspaceId === workspaceId && m.userId === userId);
+    if (!target) throw new ApiError(404, "Membership not found.");
+    if (target.role !== "AGENT" && admin !== "OWNER") {
+      throw new ApiError(403, "Only the Owner can remove Admins.");
+    }
+    this.memberships = this.memberships.filter((m) => m !== target);
+    const user = this.users.find((u) => u.id === userId);
+    this.audit("member-remove", `${user?.displayName ?? userId} removed from workspace.`);
+  }
+
+  async listOptOuts(): Promise<Array<{ workspaceId: string; workspaceName: string; contactId: string; phone: string; keyword: string | null; at: string }>> {
+    await this.tick();
+    return this.adminWorkspaces().flatMap((p) =>
+      p.contacts
+        .filter((c) => c.optedOut)
+        .map((c) => ({
+          workspaceId: p.workspace.id,
+          workspaceName: p.workspace.name,
+          contactId: c.id,
+          phone: c.phone,
+          keyword: c.optOutKeyword,
+          at: c.optedOutAt ?? c.createdAt,
+        })),
+    );
+  }
+
+  async listGlobalBlocks(): Promise<string[]> {
+    await this.tick();
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem(GLOBAL_BLOCKS_KEY);
+      if (saved) this.globalBlocks = JSON.parse(saved) as string[];
+    }
+    return [...this.globalBlocks];
+  }
+
+  async addGlobalBlock(phone: string) {
+    await this.tick();
+    this.adminRole();
+    const e164 = lightNormalize(phone);
+    if (!e164) throw new ApiError(400, "Enter a valid number (E.164).");
+    if (!this.globalBlocks.includes(e164)) this.globalBlocks.push(e164);
+    if (typeof window !== "undefined") window.localStorage.setItem(GLOBAL_BLOCKS_KEY, JSON.stringify(this.globalBlocks));
+    this.audit("global-block", `${e164} added to the global block list.`);
+  }
+
+  async removeGlobalBlock(phone: string) {
+    await this.tick();
+    this.adminRole();
+    this.globalBlocks = this.globalBlocks.filter((p) => p !== phone);
+    if (typeof window !== "undefined") window.localStorage.setItem(GLOBAL_BLOCKS_KEY, JSON.stringify(this.globalBlocks));
+    this.audit("global-block", `${phone} removed from the global block list.`);
+  }
+
+  async listAuditLogAdmin(workspaceId: string | "all", person: string | null, action: string | null): Promise<Array<AuditEntry & { workspaceName: string }>> {
+    await this.tick();
+    const scopes = this.adminWorkspaces().filter((p) => workspaceId === "all" || p.workspace.id === workspaceId);
+    let rows = scopes.flatMap((p) => (this.auditLogs.get(p.workspace.id) ?? []).map((e) => ({ ...e, workspaceName: p.workspace.name })));
+    if (person) rows = rows.filter((r) => r.person === person);
+    if (action) rows = rows.filter((r) => r.action === action);
+    return structuredClone(rows.sort((a, b) => (a.at < b.at ? 1 : -1)));
+  }
+
+
 
   private user() {
     return this.users.find((u) => u.id === this.currentUserId) ?? null;
@@ -1233,6 +1551,7 @@ export class MockApiClient implements ApiClient {
 
   private autoActionStates = new Map<string, AutoActionRule[]>();
   private actionLogs = new Map<string, AutoActionLogEntry[]>();
+  private globalBlocks: string[] = [];
   private newJobs = new Map<string, BulkJobRow[]>();
   private jobTimers = new Map<string, ReturnType<typeof setInterval>>();
   private bulkSeq = 1;
@@ -1320,6 +1639,7 @@ export class MockApiClient implements ApiClient {
       throw new ApiError(400, "This workspace has no bulk Messaging Service connected.");
     }
     const jobs = this.wsJobs();
+    const me = this.me();
     const jobId = `job-new-${this.bulkSeq++}-${Date.now()}`;
     const now = new Date().toISOString();
     const job: BulkJobRow = {
@@ -1329,6 +1649,7 @@ export class MockApiClient implements ApiClient {
       via: input.via,
       body: input.body,
       status: input.schedule.at ? "SCHEDULED" : "RUNNING",
+      createdById: me?.id ?? null,
       schedule: { ...input.schedule },
       removed: { duplicates: 0, optedOut: 0, blocked: 0, invalid: 0 },
       scheduledAt: input.schedule.at,
@@ -1339,7 +1660,6 @@ export class MockApiClient implements ApiClient {
       createdAt: now,
     };
 
-    const me = this.me();
     for (const r of input.recipients) {
       const contact = p.contacts.find((c) => c.phone === r.phone);
       const rendered = contact
@@ -1366,8 +1686,6 @@ export class MockApiClient implements ApiClient {
         createdAt: now,
       });
     }
-    void me;
-    void input.duplicatesAllowed;
     jobs.unshift(job);
     if (job.status === "RUNNING") this.startSimulation(job);
     return structuredClone(job);
@@ -1804,6 +2122,8 @@ function matchSearch(haystack: string | null, needle: string): boolean {
 }
 
 /** E.164-shaped or "dialcode + digits"; null when clearly invalid. */
+const GLOBAL_BLOCKS_KEY = "admin-global-blocks";
+
 function lightNormalize(raw: string): string | null {
   const value = raw.trim();
   if (/^\+\d{8,15}$/.test(value)) return value;

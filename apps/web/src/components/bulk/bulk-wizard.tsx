@@ -6,15 +6,15 @@ import { AlertTriangle, Check, Paperclip, Save, Sparkles, X } from "lucide-react
 import type { ContactList, Segment, Template, Workspace } from "@sms/shared";
 import { analyzeSms, normalizePhone } from "@sms/shared";
 import { ApiError, getApiClient, type BulkPreview } from "@/lib/api/client";
-import { parseSheet, type ParsedSheet } from "@/lib/import-file";
-import { hasPlaceholder } from "@/lib/template";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { FileDrop } from "@/components/ui/file-drop";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/components/ui/toast";
+import { parseSheet, type ParsedSheet } from "@sms/ui/import-file";
+import { hasPlaceholder } from "@sms/shared";
+import { Button } from "@sms/ui";
+import { Checkbox } from "@sms/ui";
+import { FileDrop } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { Textarea } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 const EMOJI = ["👍", "🙏", "😊", "🎉", "👀", "✅", "⏰", "🚚"];
 const SEGMENT_COST = 0.0079;

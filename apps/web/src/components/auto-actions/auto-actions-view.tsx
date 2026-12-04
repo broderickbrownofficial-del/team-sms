@@ -4,11 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Clock, ShieldAlert, Archive, Tag, FolderInput, ScrollText } from "lucide-react";
 import type { AutoActionLogEntry, AutoActionRule, AutoActionType, ContactList } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { Toggle } from "@/components/ui/toggle";
-import { useToast } from "@/components/ui/toast";
+import { Button } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { Toggle } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 

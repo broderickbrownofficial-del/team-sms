@@ -26,7 +26,7 @@ import {
   Textarea,
   Toggle,
   useToast,
-} from "@/components/ui";
+} from "@sms/ui";
 import type { MessageStatus } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
 import type { Contact } from "@sms/shared";

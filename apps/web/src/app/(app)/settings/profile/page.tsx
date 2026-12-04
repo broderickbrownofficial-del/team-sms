@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, getApiClient } from "@/lib/api/client";
 import { useMe } from "@/components/shell/me-context";
-import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/components/ui/toast";
+import { Avatar } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Textarea } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 export default function MyProfilePage() {
   const { me, refresh } = useMe();

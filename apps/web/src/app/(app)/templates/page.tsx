@@ -4,11 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import type { Template } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { DataTable } from "@/components/ui/data-table";
-import { useToast } from "@/components/ui/toast";
+import { Badge } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { ConfirmDialog } from "@sms/ui";
+import { DataTable } from "@sms/ui";
+import { useToast } from "@sms/ui";
 import { TemplateFormModal } from "@/components/templates/template-form";
 
 export default function TemplatesPage() {

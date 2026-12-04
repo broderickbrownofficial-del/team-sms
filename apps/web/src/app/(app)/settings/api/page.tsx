@@ -4,13 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Plus } from "lucide-react";
 import type { ApiKeyInfo } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { DataTable } from "@/components/ui/data-table";
-import { Input } from "@/components/ui/input";
-import { Modal } from "@/components/ui/modal";
-import { useToast } from "@/components/ui/toast";
+import { Badge } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { ConfirmDialog } from "@sms/ui";
+import { DataTable } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Modal } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 export default function ApiKeysPage() {
   const toast = useToast();

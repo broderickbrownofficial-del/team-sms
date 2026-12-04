@@ -6,11 +6,11 @@ import { useParams } from "next/navigation";
 import { AlertTriangle, Download, Pause, Play, Square } from "lucide-react";
 import type { BulkJob, BulkJobRecipient, Contact } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { downloadCsv, toCsv } from "@/lib/import-file";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { useToast } from "@/components/ui/toast";
+import { downloadCsv, toCsv } from "@sms/ui/import-file";
+import { Badge } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { ConfirmDialog } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 const STATUS_STYLE: Record<string, string> = {
   QUEUED: "text-text-muted",

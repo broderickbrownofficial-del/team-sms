@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BellOff, BellRing, Paperclip, Send, Smile } from "lucide-react";
 import type { InternalChatMessage } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { relative } from "@/lib/time";
-import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
-import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/components/ui/toast";
+import { relative } from "@sms/ui/time";
+import { Avatar } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { IconButton } from "@sms/ui";
+import { Textarea } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 const EMOJI = ["👍", "🙏", "😂", "🎉", "👀", "✅", "❤️", "⏰"];
 const MUTE_KEY = "internal-chat-muted";

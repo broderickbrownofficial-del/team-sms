@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { BulkJob } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
-import { DataTable } from "@/components/ui/data-table";
-import { Badge } from "@/components/ui/badge";
+import { DataTable } from "@sms/ui";
+import { Badge } from "@sms/ui";
 
 export function BulkHistory() {
   const [jobs, setJobs] = useState<BulkJob[]>([]);

@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarClock, CheckCircle2 } from "lucide-react";
 import type { FollowUp, Membership } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
-import { relative } from "@/lib/time";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
-import { useToast } from "@/components/ui/toast";
+import { relative } from "@sms/ui/time";
+import { Badge } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 type DueFilter = "all" | "overdue" | "today" | "week";
 

@@ -8,6 +8,58 @@ importers:
 
   .: {}
 
+  apps/admin:
+    dependencies:
+      '@sms/mock':
+        specifier: workspace:*
+        version: link:../../packages/mock
+      '@sms/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@sms/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      lucide-react:
+        specifier: ^0.469.0
+        version: 0.469.0(react@19.3.1)
+      next:
+        specifier: ^15.1.0
+        version: 15.5.29(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@eslint/eslintrc':
+        specifier: ^3.2.0
+        version: 3.3.7
+      '@tailwindcss/postcss':
+        specifier: ^4.0.0
+        version: 4.3.5
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.3)
+      eslint:
+        specifier: ^9.17.0
+        version: 9.39.5(jiti@2.7.0)
+      eslint-config-next:
+        specifier: ^15.1.0
+        version: 15.5.29(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      tailwindcss:
+        specifier: ^4.0.0
+        version: 4.3.5
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
   apps/api:
     dependencies:
       '@nestjs/common':
@@ -59,9 +111,15 @@ importers:
 
   apps/web:
     dependencies:
+      '@sms/mock':
+        specifier: workspace:*
+        version: link:../../packages/mock
       '@sms/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@sms/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       lucide-react:
         specifier: ^0.469.0
         version: 0.469.0(react@19.3.1)
@@ -128,6 +186,19 @@ importers:
         specifier: ^5.7.3
         version: 5.9.3
 
+  packages/mock:
+    dependencies:
+      '@sms/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
   packages/shared:
     dependencies:
       libphonenumber-js:
@@ -137,6 +208,31 @@ importers:
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+
+  packages/ui:
+    dependencies:
+      '@sms/shared':
+        specifier: workspace:*
+        version: link:../shared
+      lucide-react:
+        specifier: '>=0.400'
+        version: 0.469.0(react@19.3.1)
+      react:
+        specifier: '>=18'
+        version: 19.3.1
+      xlsx:
+        specifier: ^0.18.5
+        version: 0.18.5
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.3
       typescript:
         specifier: ^5.7.3
         version: 5.9.3

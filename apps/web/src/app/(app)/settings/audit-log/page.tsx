@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AuditEntry } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
-import { Badge } from "@/components/ui/badge";
-import { Select } from "@/components/ui/select";
+import { Badge } from "@sms/ui";
+import { Select } from "@sms/ui";
 
 const ACTION_STYLES: Record<string, "neutral" | "blue" | "warning" | "error" | "dark"> = {
   "sign-in": "blue",

@@ -44,6 +44,8 @@ export interface AuditEntry {
   workspaceId: string;
   action: string;
   detail: string;
+  /** Who did it (display name), null for system entries. */
+  person: string | null;
   at: string;
 }
 
@@ -303,6 +305,8 @@ export interface BulkJob {
   via: "NUMBER" | "BULK_SERVICE";
   body: string;
   status: BulkJobStatus;
+  /** Who started it — bulk sends attribute to this person in the admin team table. */
+  createdById: string | null;
   schedule: BulkJobSchedule;
   removed: BulkJobRemoved;
   scheduledAt: string | null;
@@ -383,7 +387,7 @@ export interface AdminStats {
     optOuts: number;
     replies: number;
   };
-  perDay: Array<{ date: string; delivered: number; undelivered: number; failed: number }>;
+  perDay: Array<{ date: string; sent: number; delivered: number; undelivered: number; failed: number }>;
   failures: Array<{ code: string; name: string; count: number }>;
   numbers: Array<{
     workspaceId: string;

@@ -6,11 +6,11 @@ import type { WorkspaceProvider } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
 import { useMe } from "@/components/shell/me-context";
 import { useWorkspace } from "@/components/shell/workspace-context";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { useToast } from "@/components/ui/toast";
+import { Badge } from "@sms/ui";
+import { Button } from "@sms/ui";
+import { Input } from "@sms/ui";
+import { Select } from "@sms/ui";
+import { useToast } from "@sms/ui";
 
 const PROVIDERS: Array<WorkspaceProvider> = ["TWILIO", "TELNYX", "SIGNALHOUSE"];
 
