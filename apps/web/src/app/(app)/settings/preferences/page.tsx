@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Preferences } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
+import { useMotionPrefs } from "@sms/ui";
 import { Checkbox } from "@sms/ui";
 import { Input } from "@sms/ui";
 import { Select } from "@sms/ui";
@@ -11,6 +12,7 @@ import { useToast } from "@sms/ui";
 
 export default function PreferencesPage() {
   const toast = useToast();
+  const { toggle: reduceAnims, setToggle: setReduceAnims } = useMotionPrefs();
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [tags, setTags] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,6 +40,11 @@ export default function PreferencesPage() {
       </header>
 
       <div className="flex max-w-lg flex-col gap-3 p-4">
+        <Checkbox
+          label="Reduce animations (turns off page transitions, reveals and count-ups)"
+          checked={reduceAnims}
+          onChange={(e) => setReduceAnims(e.target.checked)}
+        />
         <Checkbox label="Send with Enter (Ctrl+Enter always works)" checked={prefs.sendOnEnter} onChange={(e) => update({ sendOnEnter: e.target.checked })} />
         <Checkbox label="Auto-archive a conversation after I reply" checked={prefs.autoArchiveAfterReply} onChange={(e) => update({ autoArchiveAfterReply: e.target.checked })} />
         <Checkbox label="Return an archived conversation to the inbox on new activity" checked={prefs.returnArchivedToInbox} onChange={(e) => update({ returnArchivedToInbox: e.target.checked })} />

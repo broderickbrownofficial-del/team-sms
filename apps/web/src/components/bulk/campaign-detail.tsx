@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, Download, Pause, Play, Square } from "lucide-react";
+import { useMotionPrefs } from "@sms/ui";
 import type { BulkJob, BulkJobRecipient, Contact } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
 import { downloadCsv, toCsv } from "@sms/ui/import-file";
@@ -30,6 +32,9 @@ export function CampaignDetail() {
   const [names, setNames] = useState<Map<string, string>>(new Map());
   const [confirm, setConfirm] = useState<"cancel" | null>(null);
   const [busy, setBusy] = useState(false);
+  const { reduced } = useMotionPrefs();
+  const osReduced = useReducedMotion() ?? false;
+  const animate = !(reduced || osReduced);
 
   const load = useCallback(async () => {
     try {
@@ -134,7 +139,12 @@ export function CampaignDetail() {
         {/* Live progress */}
         <div className="flex flex-col gap-1.5">
           <div className="h-3 w-full overflow-hidden rounded-full bg-border-2">
-            <div className="h-full rounded-full bg-blue-strong transition-[width]" style={{ width: `${pct}%` }} />
+            <motion.div
+              className="h-full rounded-full bg-blue-strong"
+              initial={false}
+              animate={{ width: `${pct}%` }}
+              transition={{ duration: animate ? 0.5 : 0, ease: "easeOut" }}
+            />
           </div>
           <div className="flex flex-wrap gap-3 font-mono text-[12px] text-text-secondary">
             <span>{job.counts.sent}/{job.counts.total} sent ({pct}%)</span>
@@ -176,6 +186,9 @@ export function CampaignDetail() {
 
 function RecipientsTable({ recipients, names }: { recipients: BulkJobRecipient[]; names: Map<string, string> }) {
   const [sortDesc, setSortDesc] = useState(false);
+  const { reduced } = useMotionPrefs();
+  const osReduced = useReducedMotion() ?? false;
+  const animate = !(reduced || osReduced);
   const rows = useMemo(() => {
     const out = [...recipients];
     out.sort((a, b) => (a.phone < b.phone ? (sortDesc ? 1 : -1) : sortDesc ? -1 : 1));
@@ -199,8 +212,14 @@ function RecipientsTable({ recipients, names }: { recipients: BulkJobRecipient[]
           </tr>
         </thead>
         <tbody>
-          {rows.slice(0, 300).map((r) => (
-            <tr key={r.id} className="border-b border-border-2 last:border-0 hover:bg-cloud-grey">
+          {rows.slice(0, 300).map((r, i) => (
+            <motion.tr
+              key={r.id}
+              className="border-b border-border-2 last:border-0 hover:bg-cloud-grey"
+              initial={animate && i < 20 ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.25, delay: animate && i < 20 ? Math.min(i * 0.02, 0.4) : 0 }}
+            >
               <td className="px-3 py-1.5 font-mono text-[12px]">{r.phone}</td>
               <td className="px-3 py-1.5">{r.contactId ? (names.get(r.contactId) ?? "—") : "—"}</td>
               <td className={`px-3 py-1.5 ${STATUS_STYLE[r.status]}`}>{r.status.toLowerCase()}</td>
@@ -208,7 +227,7 @@ function RecipientsTable({ recipients, names }: { recipients: BulkJobRecipient[]
                 {r.errorCode ? <span className="font-mono text-error">{r.errorCode}</span> : null} {r.errorMessage ?? ""}
               </td>
               <td className="px-3 py-1.5 font-mono text-[11px] text-text-muted">{r.sentAt ? new Date(r.sentAt).toLocaleTimeString() : "—"}</td>
-            </tr>
+            </motion.tr>
           ))}
           {rows.length === 0 ? (
             <tr><td colSpan={5} className="px-3 py-6 text-center text-text-muted">No recipients.</td></tr>

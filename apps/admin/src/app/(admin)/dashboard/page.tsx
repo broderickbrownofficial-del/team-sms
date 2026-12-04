@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Download } from "lucide-react";
 import type { AdminStats, Workspace } from "@sms/shared";
 import { ApiError, getApiClient } from "@sms/mock";
+import { useMotionPrefs, CountUp } from "@sms/ui";
 import { downloadCsv, toCsv } from "@sms/ui/import-file";
 import { Badge } from "@sms/ui";
 import { Button } from "@sms/ui";
@@ -18,6 +20,9 @@ const RANGES = [
 
 export default function DashboardPage() {
   const toast = useToast();
+  const { reduced } = useMotionPrefs();
+  const osReduced = useReducedMotion() ?? false;
+  const animate = !(reduced || osReduced);
   const [workspaces, setWorkspaces] = useState<Array<Workspace & { unreadCount: number }>>([]);
   const [rangeDays, setRangeDays] = useState("7");
   const [wsFilter, setWsFilter] = useState("all");
@@ -94,14 +99,25 @@ export default function DashboardPage() {
         <p className="text-[13px] text-text-muted">Loading…</p>
       ) : (
         <>
-          {/* Totals cards */}
+          {/* Totals cards — fade in one after another, numbers count up */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <Card label="Sent" value={stats.totals.sent} />
-            <Card label="Delivered" value={stats.totals.delivered} sub={`${pctDelivered}% of sent`} tone="blue" />
-            <Card label="Failed" value={stats.totals.failed} tone="error" />
-            <Card label="Undelivered" value={stats.totals.undelivered} tone="warning" />
-            <Card label="Opt-outs" value={stats.totals.optOuts} />
-            <Card label="Replies" value={stats.totals.replies} />
+            {[
+              { label: "Sent", node: <Card label="Sent" value={stats.totals.sent} /> },
+              { label: "Delivered", node: <Card label="Delivered" value={stats.totals.delivered} sub={`${pctDelivered}% of sent`} tone="blue" /> },
+              { label: "Failed", node: <Card label="Failed" value={stats.totals.failed} tone="error" /> },
+              { label: "Undelivered", node: <Card label="Undelivered" value={stats.totals.undelivered} tone="warning" /> },
+              { label: "Opt-outs", node: <Card label="Opt-outs" value={stats.totals.optOuts} /> },
+              { label: "Replies", node: <Card label="Replies" value={stats.totals.replies} /> },
+            ].map((c, i) => (
+              <motion.div
+                key={c.label}
+                initial={animate ? { opacity: 0, y: 8 } : false}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: animate ? i * 0.04 : 0 }}
+              >
+                {c.node}
+              </motion.div>
+            ))}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
@@ -112,15 +128,20 @@ export default function DashboardPage() {
                 {stats.perDay.length === 0 ? (
                   <p className="w-full text-center text-[12px] text-text-muted">No messages in this range.</p>
                 ) : (
-                  stats.perDay.map((d) => {
+                  stats.perDay.map((d, i) => {
                     const total = d.delivered + d.undelivered + d.failed;
                     return (
                       <div key={d.date} className="flex flex-1 flex-col items-center gap-1" title={`${d.date}: ${d.delivered} delivered, ${d.undelivered} undelivered, ${d.failed} failed`}>
-                        <div className="flex h-36 w-full max-w-10 flex-col justify-end overflow-hidden rounded-[4px]">
+                        <motion.div
+                          className="flex h-36 w-full max-w-10 origin-bottom flex-col justify-end overflow-hidden rounded-[4px]"
+                          initial={animate ? { scaleY: 0 } : false}
+                          animate={{ scaleY: 1 }}
+                          transition={{ duration: 0.4, delay: animate ? i * 0.03 : 0, ease: "easeOut" }}
+                        >
                           <div className="w-full bg-error/70" style={{ height: `${(d.failed / maxDay) * 100}%` }} />
                           <div className="w-full bg-warning/70" style={{ height: `${(d.undelivered / maxDay) * 100}%` }} />
                           <div className="w-full bg-blue-strong" style={{ height: `${(d.delivered / maxDay) * 100}%` }} />
-                        </div>
+                        </motion.div>
                         <span className="font-mono text-[9px] text-text-muted">{d.date.slice(5)}</span>
                         <span className="font-mono text-[9px] text-text-secondary">{total}</span>
                       </div>
@@ -142,13 +163,23 @@ export default function DashboardPage() {
                 <p className="text-[12px] text-text-muted">No failures in this range.</p>
               ) : (
                 <div className="flex flex-col gap-2">
-                  {stats.failures.map((f) => (
-                    <div key={f.code} className="flex items-center gap-2 text-[13px]">
-                      <span className="w-14 font-mono text-error">{f.code}</span>
-                      <span className="min-w-0 flex-1 truncate text-text-secondary">{f.name}</span>
-                      <span className="font-mono">{f.count}</span>
-                    </div>
-                  ))}
+                  {stats.failures.map((f, i) => {
+                    const max = Math.max(...stats.failures.map((x) => x.count), 1);
+                    return (
+                      <div key={f.code} className="flex items-center gap-2 text-[13px]">
+                        <span className="w-14 font-mono text-error">{f.code}</span>
+                        <span className="relative min-w-0 flex-1">
+                          <motion.span
+                            className="block h-1.5 rounded-full bg-error/30"
+                            initial={animate ? { width: 0 } : false}
+                            animate={{ width: `${(f.count / max) * 100}%` }}
+                            transition={{ duration: 0.4, delay: animate ? i * 0.04 : 0, ease: "easeOut" }}
+                          />
+                        </span>
+                        <span className="font-mono">{f.count}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -174,8 +205,14 @@ export default function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {stats.numbers.map((n) => (
-                    <tr key={n.workspaceId} className="border-b border-border-2 last:border-0">
+                  {stats.numbers.map((n, i) => (
+                    <motion.tr
+                      key={n.workspaceId}
+                      className="border-b border-border-2 last:border-0"
+                      initial={animate && i < 20 ? { opacity: 0 } : false}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.25, delay: animate && i < 20 ? i * 0.03 : 0 }}
+                    >
                       <td className="px-3 py-2 font-medium">{n.name}</td>
                       <td className="px-3 py-2 font-mono text-[12px]">{n.number}</td>
                       <td className="px-3 py-2"><Badge variant={n.status === "ACTIVE" ? "blue" : "warning"}>{n.status.toLowerCase()}</Badge></td>
@@ -186,7 +223,7 @@ export default function DashboardPage() {
                       <td className="px-3 py-2 text-right font-mono">{n.undelivered}</td>
                       <td className="px-3 py-2 text-right font-mono">{n.optOuts}</td>
                       <td className="px-3 py-2 text-right font-mono text-[11px] text-text-muted">{n.lastActivityAt ? new Date(n.lastActivityAt).toLocaleString() : "—"}</td>
-                    </tr>
+                    </motion.tr>
                   ))}
                 </tbody>
               </table>
@@ -212,8 +249,14 @@ export default function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {stats.team.map((t) => (
-                    <tr key={t.userId} className="border-b border-border-2 last:border-0">
+                  {stats.team.map((t, i) => (
+                    <motion.tr
+                      key={t.userId}
+                      className="border-b border-border-2 last:border-0"
+                      initial={animate && i < 20 ? { opacity: 0 } : false}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.25, delay: animate && i < 20 ? i * 0.03 : 0 }}
+                    >
                       <td className="px-3 py-2 font-medium">{t.displayName}</td>
                       <td className="px-3 py-2">{t.role.toLowerCase()}</td>
                       <td className="px-3 py-2"><Badge variant={t.status === "ACTIVE" ? "blue" : "error"}>{t.status.toLowerCase()}</Badge></td>
@@ -223,7 +266,7 @@ export default function DashboardPage() {
                       <td className="px-3 py-2 text-right font-mono">{t.optOuts}</td>
                       <td className="px-3 py-2 text-right font-mono">{t.repliesHandled}</td>
                       <td className="px-3 py-2 text-right font-mono text-[11px] text-text-muted">{t.lastSignInAt ? new Date(t.lastSignInAt).toLocaleString() : "—"}</td>
-                    </tr>
+                    </motion.tr>
                   ))}
                 </tbody>
               </table>
@@ -263,7 +306,9 @@ function Card({ label, value, sub, tone }: { label: string; value: number; sub?:
   return (
     <div className="rounded-bubble border border-border-1 bg-panel p-3">
       <p className="text-[12px] text-text-secondary">{label}</p>
-      <p className={`font-mono text-[22px] leading-7 ${valueColor}`}>{value.toLocaleString()}</p>
+      <p className={`text-[22px] leading-7 ${valueColor}`}>
+        <CountUp value={value} />
+      </p>
       {sub ? <p className="text-[11px] text-text-muted">{sub}</p> : null}
     </div>
   );

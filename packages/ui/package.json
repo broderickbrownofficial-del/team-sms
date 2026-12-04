@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@sms/shared": "workspace:*",
+    "framer-motion": "^11.18.2",
     "xlsx": "^0.18.5"
   },
   "peerDependencies": {

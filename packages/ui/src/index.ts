@@ -17,3 +17,6 @@ export * from "./tabs";
 export * from "./textarea";
 export * from "./toast";
 export * from "./toggle";
+export * from "./motion";
+export * from "./app-entry";
+export * from "./count-up";

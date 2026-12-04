@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion, AnimatePresence } from "framer-motion";
 import { Check, Search } from "lucide-react";
+import { useMotionPrefs } from "@sms/ui";
 import type { Conversation } from "@sms/shared";
 import { Input } from "@sms/ui";
 import { Tabs } from "@sms/ui";
@@ -35,6 +37,27 @@ export interface ConversationListProps {
 export function ConversationList(p: ConversationListProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const { reduced } = useMotionPrefs();
+  const osReduced = useReducedMotion() ?? false;
+  const animate = !(reduced || osReduced);
+  const prevIds = useRef<Set<string> | null>(null);
+  const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
+
+  // A conversation that appears at the top after mount slides in with a
+  // short electric-blue highlight that fades out.
+  useEffect(() => {
+    const ids = new Set(p.conversations.map((c) => c.id));
+    if (prevIds.current && animate) {
+      const fresh = new Set([...ids].filter((id) => !prevIds.current!.has(id)));
+      if (fresh.size) {
+        setFreshIds(fresh);
+        const t = setTimeout(() => setFreshIds(new Set()), 1200);
+        prevIds.current = ids;
+        return () => clearTimeout(t);
+      }
+    }
+    prevIds.current = ids;
+  }, [p.conversations, animate]);
 
   useEffect(() => {
     (window as unknown as { __inboxSearch?: HTMLInputElement | null }).__inboxSearch = searchRef.current;
@@ -62,12 +85,14 @@ export function ConversationList(p: ConversationListProps) {
         {p.conversations.length === 0 ? (
           <p className="px-3 py-6 text-center text-[12px] text-text-muted">No conversations here.</p>
         ) : (
-          p.conversations.map((c) => (
+          p.conversations.map((c, i) => (
             <Row
               key={c.id}
               conversation={c}
               name={p.names.get(c.contactId) ?? "Unknown"}
               selected={c.id === p.selectedId}
+              fresh={freshIds.has(c.id)}
+              index={animate && i < 15 ? i : -1}
               onSelect={() => p.onSelect(c.id)}
             />
           ))
@@ -90,18 +115,36 @@ function Row({
   conversation: c,
   name,
   selected,
+  fresh = false,
+  index = -1,
   onSelect,
 }: {
   conversation: Conversation;
   name: string;
   selected: boolean;
+  fresh?: boolean;
+  index?: number;
   onSelect: () => void;
 }) {
+  const { reduced } = useMotionPrefs();
+  const osReduced = useReducedMotion() ?? false;
+  const animate = !(reduced || osReduced);
   const unread = c.unreadCount > 0;
   return (
-    <button
+    <motion.button
       type="button"
       onClick={onSelect}
+      initial={animate && index >= 0 ? { opacity: 0, y: 8 } : false}
+      animate={animate ? { opacity: 1, y: 0, backgroundColor: fresh ? "rgba(22,135,255,0.14)" : "rgba(0,0,0,0)" } : { backgroundColor: "rgba(0,0,0,0)" }}
+      transition={
+        animate
+          ? {
+              duration: 0.25,
+              ...(index >= 0 ? { delay: index * 0.03 } : {}),
+              ...(fresh ? { backgroundColor: { duration: 1.1, ease: "easeOut" } } : {}),
+            }
+          : undefined
+      }
       className={`flex h-10 w-full items-center gap-2.5 border-b border-border-2 px-3 text-left transition-colors ${
         selected ? "bg-selected-row" : "hover:bg-cloud-grey"
       }`}
@@ -118,11 +161,17 @@ function Row({
       <span className="flex shrink-0 flex-col items-end gap-1">
         <span className="font-mono text-[10px] text-text-muted">{relative(c.lastMessageAt)}</span>
         {unread ? (
-          <span className="size-2 rounded-full bg-electric-blue" />
+          <motion.span
+            key={c.unreadCount}
+            initial={animate ? { scale: 0.8 } : false}
+            animate={{ scale: 1 }}
+            transition={{ type: "spring", stiffness: 500, damping: 26 }}
+            className="size-2 rounded-full bg-electric-blue"
+          />
         ) : (
           <Check size={11} className="text-text-muted" />
         )}
       </span>
-    </button>
+    </motion.button>
   );
 }

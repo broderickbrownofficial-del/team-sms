@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useMotionPrefs } from "@sms/ui";
 import {
   Archive,
   ArchiveRestore,
@@ -47,6 +49,11 @@ export function Thread(p: ThreadProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { reduced } = useMotionPrefs();
+  const osReduced = useReducedMotion() ?? false;
+  const animate = !(reduced || osReduced);
+  const mountedRef = useRef(false);
+  const itemsSeenRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     function onDocClick(e: MouseEvent) {
@@ -57,9 +64,15 @@ export function Thread(p: ThreadProps) {
   }, []);
 
   const data = p.data;
+  // Reset per-conversation "seen" markers when switching conversations.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [data?.messages.length, data?.conversation.id]);
+    itemsSeenRef.current = new Set((data?.messages ?? []).map((m) => m.id));
+    mountedRef.current = !!data;
+  }, [data?.conversation.id]);  // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: animate ? "smooth" : "auto" });
+  }, [data?.messages.length, data?.conversation.id, animate]);
 
   if (!data) {
     return (
@@ -174,8 +187,16 @@ export function Thread(p: ThreadProps) {
             const day = dayLabel(item.at);
             const showDay = day !== lastDay;
             lastDay = day;
+            const isNew = animate && item.kind === "message" && !itemsSeenRef.current.has(item.message.id);
+            if (item.kind === "message") itemsSeenRef.current.add(item.message.id);
             return (
-              <div key={`${item.kind}-${item.at}-${i}`} className="flex flex-col">
+              <motion.div
+                key={`${item.kind}-${item.at}-${i}`}
+                className="flex flex-col"
+                initial={isNew ? { opacity: 0, y: 16 } : false}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, ease: "easeOut" }}
+              >
                 {showDay ? (
                   <div className="my-3 flex items-center justify-center">
                     <span className="rounded-full bg-border-2 px-2.5 py-0.5 font-mono text-[10px] text-text-secondary">
@@ -184,7 +205,7 @@ export function Thread(p: ThreadProps) {
                   </div>
                 ) : null}
                 {item.kind === "note" ? <NoteCard note={item.note} /> : <Bubble message={item.message} onRetry={p.onRetry} />}
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -260,7 +281,18 @@ function Bubble({ message: m, onRetry }: { message: Message; onRetry: (id: strin
               <RotateCcw size={11} /> Failed ({m.errorCode}) · Retry
             </button>
           ) : (
-            <StatusText status={m.status} withDot={false} />
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={m.status}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="inline-flex"
+              >
+                <StatusText status={m.status} withDot={false} />
+              </motion.span>
+            </AnimatePresence>
           )
         ) : null}
       </span>

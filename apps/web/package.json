@@ -11,8 +11,9 @@
   },
   "dependencies": {
     "@sms/mock": "workspace:*",
-    "@sms/ui": "workspace:*",
     "@sms/shared": "workspace:*",
+    "@sms/ui": "workspace:*",
+    "framer-motion": "^11.18.2",
     "lucide-react": "^0.469.0",
     "next": "^15.1.0",
     "react": "^19.0.0",

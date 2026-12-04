@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { useMotionPrefs } from "@sms/ui";
 import {
   Archive,
   Inbox,
@@ -31,6 +33,9 @@ interface NavItem {
 export function Sidebar() {
   const pathname = usePathname();
   const { me } = useMe();
+  const { reduced } = useMotionPrefs();
+  const osReduced = useReducedMotion() ?? false;
+  const animate = !(reduced || osReduced);
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
@@ -71,18 +76,37 @@ export function Sidebar() {
             title={item.label}
             aria-current={active ? "page" : undefined}
             className={`relative flex w-[72px] shrink-0 flex-col items-center gap-0.5 rounded-sidebar py-2 transition-colors ${
-              active ? "bg-charcoal text-white" : "text-text-secondary hover:text-white"
+              active ? "text-white" : "text-text-secondary hover:text-white"
             }`}
           >
-            <span className="relative">
+            {active && animate ? (
+              <motion.span
+                layoutId="sidebar-active"
+                className="absolute inset-0 rounded-sidebar bg-charcoal"
+                transition={{ type: "spring", stiffness: 420, damping: 38 }}
+              />
+            ) : active ? (
+              <span className="absolute inset-0 rounded-sidebar bg-charcoal" />
+            ) : null}
+            <motion.span
+              className="relative"
+              whileHover={animate ? { scale: 1.08 } : undefined}
+              transition={{ duration: 0.15 }}
+            >
               <item.icon size={19} strokeWidth={1.7} className={active ? "text-blue-soft" : ""} />
               {item.badge ? (
-                <span className="absolute -top-1.5 -right-2 min-w-4 rounded-full bg-electric-blue px-1 text-center font-mono text-[9px] leading-4 text-white">
+                <motion.span
+                  key={item.badge}
+                  initial={animate ? { scale: 0.8 } : false}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 26 }}
+                  className="absolute -top-1.5 -right-2 min-w-4 rounded-full bg-electric-blue px-1 text-center font-mono text-[9px] leading-4 text-white"
+                >
                   {item.badge > 9 ? "9+" : item.badge}
-                </span>
+                </motion.span>
               ) : null}
-            </span>
-            <span className="text-center text-[10px] leading-3">{item.label}</span>
+            </motion.span>
+            <span className="relative text-center text-[10px] leading-3">{item.label}</span>
           </Link>
         );
       })}

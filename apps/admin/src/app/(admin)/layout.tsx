@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { getApiClient } from "@sms/mock";
 import { Avatar } from "@sms/ui";
-import { ToastProvider } from "@sms/ui";
+import { ToastProvider, MotionProvider } from "@sms/ui";
 
 const TEAM_URL = process.env.NEXT_PUBLIC_TEAM_URL ?? ""; // same origin: the web app rewrites /admin/* here
 
@@ -120,7 +120,9 @@ function Shell({ children }: { children: React.ReactNode }) {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <ToastProvider>
-      <Shell>{children}</Shell>
+      <MotionProvider>
+        <Shell>{children}</Shell>
+      </MotionProvider>
     </ToastProvider>
   );
 }
