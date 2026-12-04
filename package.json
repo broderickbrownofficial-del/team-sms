@@ -15,7 +15,8 @@
     "db:migrate": "pnpm --filter @sms/api db:migrate",
     "db:deploy": "pnpm --filter @sms/api db:deploy",
     "db:seed": "pnpm --filter @sms/api db:seed",
-    "db:studio": "pnpm --filter @sms/api db:studio"
+    "db:studio": "pnpm --filter @sms/api db:studio",
+    "preview:app": "concurrently -k -n admin,web -c blue,green \"pnpm --filter @sms/admin exec next start -p 3009\" \"pnpm --filter @sms/web exec next start -p 3008\""
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -27,5 +28,8 @@
       "sharp",
       "unrs-resolver"
     ]
+  },
+  "dependencies": {
+    "concurrently": "9.1.0"
   }
 }
