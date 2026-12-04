@@ -17,7 +17,7 @@ import { getApiClient } from "@sms/mock";
 import { Avatar } from "@sms/ui";
 import { ToastProvider } from "@sms/ui";
 
-const TEAM_URL = process.env.NEXT_PUBLIC_TEAM_URL ?? "http://localhost:3000";
+const TEAM_URL = process.env.NEXT_PUBLIC_TEAM_URL ?? ""; // same origin: the web app rewrites /admin/* here
 
 function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
