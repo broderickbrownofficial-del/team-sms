@@ -22,7 +22,7 @@ import { decryptSecret } from "../common/crypto";
  * We save the raw WebhookEvent, answer 200 fast, and let a BullMQ job do the
  * work. Duplicates are ignored on the provider's own event id.
  */
-@Controller("api/v1/webhooks")
+@Controller("v1/webhooks")
 export class WebhookController {
   constructor(
     private readonly prisma: PrismaService,

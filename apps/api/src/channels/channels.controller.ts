@@ -4,7 +4,7 @@ import { ChannelsService } from "./channels.service";
 import { RequestWithUser, SessionGuard } from "../auth/session.guard";
 
 @UseGuards(SessionGuard)
-@Controller("api/v1/channels")
+@Controller("v1/channels")
 export class ChannelsController {
   constructor(private readonly channels: ChannelsService) {}
 
