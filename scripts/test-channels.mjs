@@ -91,8 +91,8 @@ async function main() {
 
   // A Twilio channel with KNOWN credentials (encrypted with the server's key).
   await db.query(
-    `INSERT INTO "Channel" (id, "workspaceId", type, name, number, "credentialsEnc", config)
-     VALUES ($1, $2, 'SMS_TWILIO', $3, $4, $5, '{}')
+    `INSERT INTO "Channel" (id, "workspaceId", type, name, number, "credentialsEnc", config, "updatedAt")
+     VALUES ($1, $2, 'SMS_TWILIO', $3, $4, $5, '{}', now())
      ON CONFLICT (id) DO NOTHING`,
     [CHANNEL_ID, "ws-hq", "Test Twilio", NUMBER, encryptSecret(JSON.stringify({ accountSid: ACCOUNT_SID, authToken: TOKEN }))],
   );
