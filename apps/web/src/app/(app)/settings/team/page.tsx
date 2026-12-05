@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Ban, KeyRound, LogOut, RotateCcw, Send, Shield, ShieldX, UserPlus, X } from "lucide-react";
 import { can, type Invite, type Membership, type Role } from "@sms/shared";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getClient } from "@/lib/api/client";
 import { useMe } from "@/components/shell/me-context";
 import { Avatar } from "@sms/ui";
 import { Badge } from "@sms/ui";
@@ -48,11 +48,11 @@ export default function TeamPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    getApiClient()
+    getClient("settings")
       .listTeam()
       .then(setMembers)
       .catch(() => toast("error", "Could not load members (mock error)."));
-    getApiClient()
+    getClient("settings")
       .listInvites()
       .then(setInvites)
       .catch(() => toast("error", "Could not load invites (mock error)."));
@@ -181,7 +181,7 @@ export default function TeamPage() {
                           disabled={busy}
                           onClick={() =>
                             ask(
-                              () => getApiClient().resetMemberPassword(m.user.id),
+                              () => getClient("settings").resetMemberPassword(m.user.id),
                               "Reset password",
                               `Email ${m.user.displayName} a password reset link? They stay signed in until they change it.`,
                               "Reset password",
@@ -195,7 +195,7 @@ export default function TeamPage() {
                           disabled={busy}
                           onClick={() =>
                             ask(
-                              () => getApiClient().signOutMemberEverywhere(m.user.id),
+                              () => getClient("settings").signOutMemberEverywhere(m.user.id),
                               "Sign out everywhere",
                               `End all of ${m.user.displayName}'s sessions on every device? They will need to sign in again.`,
                               "Sign out",
@@ -215,14 +215,14 @@ export default function TeamPage() {
                               onClick={() =>
                                 m.status === "ACTIVE"
                                   ? ask(
-                                      () => getApiClient().setMemberDisabled(m.user.id, true),
+                                      () => getClient("settings").setMemberDisabled(m.user.id, true),
                                       "Disable member",
                                       `${m.user.displayName} loses access immediately. You can enable them again later.`,
                                       "Disable",
                                       true,
                                     )
                                   : ask(
-                                      () => getApiClient().setMemberDisabled(m.user.id, false),
+                                      () => getClient("settings").setMemberDisabled(m.user.id, false),
                                       "Enable member",
                                       `${m.user.displayName} regains access.`,
                                       "Enable",
@@ -288,7 +288,7 @@ export default function TeamPage() {
                           disabled={busy}
                           onClick={() =>
                             run(
-                              () => getApiClient().resendInvite(i.id),
+                              () => getClient("settings").resendInvite(i.id),
                               `Invite re-sent to ${i.email}.`,
                             )
                           }
@@ -300,7 +300,7 @@ export default function TeamPage() {
                           disabled={busy}
                           onClick={() =>
                             ask(
-                              () => getApiClient().cancelInvite(i.id),
+                              () => getClient("settings").cancelInvite(i.id),
                               "Cancel invite",
                               `${i.email} will not be able to use this link. You can invite them again later.`,
                               "Cancel invite",
@@ -327,7 +327,7 @@ export default function TeamPage() {
         onClose={() => setInviteOpen(false)}
         onInvite={(email, role) => {
           setBusy(true);
-          getApiClient()
+          getClient("settings")
             .inviteMember(email, role)
             .then(() => {
               setInviteOpen(false);
@@ -346,7 +346,7 @@ export default function TeamPage() {
         onClose={() => setRoleTarget(null)}
         onConfirm={(target, role) =>
           ask(
-            () => getApiClient().changeMemberRole(target.user.id, role),
+            () => getClient("settings").changeMemberRole(target.user.id, role),
             "Change role",
             `${target.user.displayName} becomes ${role.toLowerCase()}${role === "ADMIN" ? " — Admins manage the team, channels and campaigns." : "."}`,
             "Change role",

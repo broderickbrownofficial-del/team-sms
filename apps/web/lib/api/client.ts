@@ -16,6 +16,15 @@ if (typeof window !== "undefined") {
 /** Methods served by the REAL API, per feature area. Everything else in an
  *  area still reads the mock until its endpoints ship. */
 const WIRED: Partial<Record<FeatureArea, ReadonlyArray<keyof ApiClient>>> = {
+  auth: [
+    "signIn",
+    "signInWithGoogle",
+    "verifySignInCode",
+    "signOut",
+    "getMe",
+    "getInviteByToken",
+    "acceptInvite",
+  ],
   inbox: [
     "listConversations",
     "getConversation",
@@ -25,6 +34,17 @@ const WIRED: Partial<Record<FeatureArea, ReadonlyArray<keyof ApiClient>>> = {
     "assignConversation",
   ],
   compose: ["composeSend"],
+  settings: [
+    "listTeam",
+    "listInvites",
+    "inviteMember",
+    "resendInvite",
+    "cancelInvite",
+    "changeMemberRole",
+    "setMemberDisabled",
+    "resetMemberPassword",
+    "signOutMemberEverywhere",
+  ],
 };
 
 /**

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, Eye, EyeOff, TriangleAlert } from "lucide-react";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getClient } from "@/lib/api/client";
 import { useMotionPrefs } from "@sms/ui";
 
 type Mode = "signin" | "invite";
@@ -89,7 +89,7 @@ export function SplitAuthCard({ initialMode = "signin", initialToken = "" }: { i
     if (mode !== "invite" || joined) return;
     const t = initialToken || token;
     if (!t) return;
-    getApiClient()
+    getClient("auth")
       .getInviteByToken(t)
       .then((r) => {
         if (r) setInvite(r);
@@ -125,7 +125,7 @@ export function SplitAuthCard({ initialMode = "signin", initialToken = "" }: { i
     setError("");
     setBusy(true);
     try {
-      const { codeHint } = await getApiClient().signIn(email, password);
+      const { codeHint } = await getClient("auth").signIn(email, password);
       setCodeHint(codeHint);
       setStep("code");
     } catch (err) {
@@ -139,7 +139,7 @@ export function SplitAuthCard({ initialMode = "signin", initialToken = "" }: { i
     setError("");
     setBusy(true);
     try {
-      const { codeHint } = await getApiClient().signInWithGoogle(email);
+      const { codeHint } = await getClient("auth").signInWithGoogle(email);
       setCodeHint(codeHint);
       setStep("code");
     } catch (err) {
@@ -154,7 +154,7 @@ export function SplitAuthCard({ initialMode = "signin", initialToken = "" }: { i
     setError("");
     setBusy(true);
     try {
-      await getApiClient().verifySignInCode(email, code);
+      await getClient("auth").verifySignInCode(email, code);
       const next = new URLSearchParams(window.location.search).get("next") ?? "";
       const bp = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
       if (process.env.NEXT_PUBLIC_PREVIEW_PAGES === "1") {
@@ -177,7 +177,7 @@ export function SplitAuthCard({ initialMode = "signin", initialToken = "" }: { i
     setError("");
     setBusy(true);
     try {
-      const { codeHint } = await getApiClient().signIn(email, password);
+      const { codeHint } = await getClient("auth").signIn(email, password);
       setCodeHint(codeHint);
       setCode("");
     } catch (err) {
@@ -192,7 +192,7 @@ export function SplitAuthCard({ initialMode = "signin", initialToken = "" }: { i
     setError("");
     setBusy(true);
     try {
-      await getApiClient().acceptInvite(token, { password: joinPassword });
+      await getClient("auth").acceptInvite(token, { password: joinPassword });
       setJoined(true);
       setShake((n) => n + 1);
     } catch (err) {
@@ -382,7 +382,7 @@ export function SplitAuthCard({ initialMode = "signin", initialToken = "" }: { i
                 onSubmit={(e) => {
                   e.preventDefault();
                   const t = token.trim().split("/").pop() ?? "";
-                  getApiClient()
+                  getClient("auth")
                     .getInviteByToken(t)
                     .then((r) => {
                       if (r) {

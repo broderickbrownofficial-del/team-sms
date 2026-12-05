@@ -22,7 +22,8 @@
     "build:admin": "pnpm --filter @sms/admin build",
     "preview:share": "sh scripts/tunnel.sh",
     "build:pages": "sh scripts/build-pages.sh",
-    "test:e2e": "node scripts/e2e/pages-loop.mjs"
+    "test:e2e": "node scripts/e2e/pages-loop.mjs",
+    "create-owner": "pnpm --filter @sms/api create-owner"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

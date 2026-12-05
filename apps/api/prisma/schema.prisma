@@ -172,6 +172,8 @@ model EmailCode {
   email     String
   codeHash  String
   purpose   String
+  /// Wrong-code counter; MAX_ATTEMPTS burns the challenge.
+  attempts  Int       @default(0)
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
@@ -700,7 +702,8 @@ model OutgoingWebhook {
 
 model AuditLog {
   id          String   @id @default(uuid())
-  workspaceId String
+  /// Null for failures of unknown emails (no workspace to attach to).
+  workspaceId String?
   actorId     String?
   action      String
   targetType  String?
@@ -709,8 +712,8 @@ model AuditLog {
   ip          String?
   createdAt   DateTime @default(now())
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  actor     User?     @relation(fields: [actorId], references: [id])
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  actor     User?      @relation(fields: [actorId], references: [id])
 
   @@index([workspaceId, createdAt])
   @@index([action])

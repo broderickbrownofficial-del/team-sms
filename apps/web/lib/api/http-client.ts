@@ -1,7 +1,16 @@
 "use client";
 
 import { ApiError, type ApiClient } from "@sms/mock";
-import type { Conversation, ConversationStatus, Contact, Message } from "@sms/shared";
+import type {
+  Conversation,
+  ConversationStatus,
+  Contact,
+  Invite,
+  Membership,
+  Message,
+  Role,
+  User,
+} from "@sms/shared";
 import { apiBaseUrl } from "./config";
 
 /**
@@ -33,6 +42,79 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export class HttpApiClient {
+  // ---------- access (auth) ----------
+
+  async getMe(): Promise<User | null> {
+    try {
+      return await request<User | null>("/api/v1/me");
+    } catch {
+      return null; // signed out — never an error
+    }
+  }
+
+  async signIn(email: string, password: string): Promise<{ codeHint?: string; sent?: boolean }> {
+    return request("/api/v1/auth/sign-in", { method: "POST", body: JSON.stringify({ email, password }) });
+  }
+
+  async signInWithGoogle(email: string): Promise<{ codeHint?: string; sent?: boolean }> {
+    return request("/api/v1/auth/google", { method: "POST", body: JSON.stringify({ email }) });
+  }
+
+  async verifySignInCode(email: string, code: string): Promise<void> {
+    // The API sets the httpOnly session cookie on the response.
+    await request("/api/v1/auth/verify", { method: "POST", body: JSON.stringify({ email, code }) });
+  }
+
+  async signOut(): Promise<void> {
+    await request("/api/v1/auth/sign-out", { method: "POST" });
+  }
+
+  async getInviteByToken(token: string): Promise<{ email: string; role: string } | null> {
+    return request(`/api/v1/invites/by-token/${encodeURIComponent(token)}`);
+  }
+
+  async acceptInvite(token: string, password: string): Promise<void> {
+    await request("/api/v1/invites/accept", { method: "POST", body: JSON.stringify({ token, password }) });
+  }
+
+  // ---------- team (Settings › Team) ----------
+
+  async listTeam(): Promise<Membership[]> {
+    return request("/api/v1/team");
+  }
+
+  async listInvites(): Promise<Invite[]> {
+    return request("/api/v1/invites");
+  }
+
+  async inviteMember(email: string, role: Role): Promise<Invite> {
+    return request("/api/v1/team/invite", { method: "POST", body: JSON.stringify({ email, role }) });
+  }
+
+  async resendInvite(id: string): Promise<void> {
+    await request(`/api/v1/invites/${encodeURIComponent(id)}/resend`, { method: "POST" });
+  }
+
+  async cancelInvite(id: string): Promise<void> {
+    await request(`/api/v1/invites/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  async changeMemberRole(userId: string, role: Role): Promise<void> {
+    await request(`/api/v1/team/${encodeURIComponent(userId)}/role`, { method: "PATCH", body: JSON.stringify({ role }) });
+  }
+
+  async setMemberDisabled(userId: string, disabled: boolean): Promise<void> {
+    await request(`/api/v1/team/${encodeURIComponent(userId)}/status`, { method: "PATCH", body: JSON.stringify({ disabled }) });
+  }
+
+  async resetMemberPassword(userId: string): Promise<void> {
+    await request(`/api/v1/team/${encodeURIComponent(userId)}/password-reset`, { method: "POST" });
+  }
+
+  async signOutMemberEverywhere(userId: string): Promise<void> {
+    await request(`/api/v1/team/${encodeURIComponent(userId)}/sign-out-all`, { method: "POST" });
+  }
+
   // ---------- conversations (the first area on the real API) ----------
 
   async listConversations(params: { status?: ConversationStatus; assignedToUserId?: string; search?: string } = {}): Promise<{ items: Conversation[]; total: number }> {

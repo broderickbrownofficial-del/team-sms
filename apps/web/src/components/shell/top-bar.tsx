@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarClock, CircleHelp, LogOut, MessageSquare, Search, Settings as SettingsIcon, ShieldCheck, User as UserIcon } from "lucide-react";
 import { ResetPreviewItem } from "@sms/ui";
 import { can } from "@sms/shared";
-import { getApiClient } from "@/lib/api/client";
+import { getClient } from "@/lib/api/client";
 import { useMe } from "./me-context";
 import { useWorkspace } from "./workspace-context";
 import { useToast } from "@sms/ui";
@@ -39,7 +39,7 @@ export function TopBar() {
 
   async function signOut() {
     setOpen(false);
-    await getApiClient().signOut();
+    await getClient("auth").signOut();
     const bp = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
     router.replace(`${bp}/login`);
   }
@@ -105,30 +105,32 @@ export function TopBar() {
               <p className="text-[12px] text-text-muted">{me?.email}</p>
             </div>
 
-            <div className="border-b border-border-1 px-3 py-2">
-              <p className="mb-1.5 font-mono text-[10px] tracking-wide text-text-muted uppercase">
-                Dev: view as
-              </p>
-              <div className="flex items-center gap-1 rounded-btn bg-cloud-grey p-0.5">
-                {(["OWNER", "ADMIN", "AGENT"] as const).map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={async () => {
-                      await getApiClient().devSetRole(role);
-                      toast("info", `Dev: now viewing as ${role.toLowerCase()} in this workspace.`);
-                      setOpen(false);
-                      router.refresh();
-                    }}
-                    className={`h-7 flex-1 rounded-[5px] text-[12px] font-medium transition-colors ${
-                      me?.role === role ? "bg-panel text-charcoal" : "text-text-secondary hover:text-charcoal"
-                    }`}
-                  >
-                    {role.charAt(0) + role.slice(1).toLowerCase()}
-                  </button>
-                ))}
+            {process.env.NODE_ENV !== "production" ? (
+              <div className="border-b border-border-1 px-3 py-2">
+                <p className="mb-1.5 font-mono text-[10px] tracking-wide text-text-muted uppercase">
+                  Dev: view as
+                </p>
+                <div className="flex items-center gap-1 rounded-btn bg-cloud-grey p-0.5">
+                  {(["OWNER", "ADMIN", "AGENT"] as const).map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={async () => {
+                        await getClient("auth").devSetRole(role);
+                        toast("info", `Dev: now viewing as ${role.toLowerCase()} in this workspace.`);
+                        setOpen(false);
+                        router.refresh();
+                      }}
+                      className={`h-7 flex-1 rounded-[5px] text-[12px] font-medium transition-colors ${
+                        me?.role === role ? "bg-panel text-charcoal" : "text-text-secondary hover:text-charcoal"
+                      }`}
+                    >
+                      {role.charAt(0) + role.slice(1).toLowerCase()}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
 
             <div className="py-1">
               {can(me?.role ?? "AGENT", "admin.view") ? (
