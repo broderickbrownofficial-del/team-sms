@@ -30,11 +30,11 @@ function mask(value: string | null): string {
   return `${value.slice(0, 4)}****${value.slice(-4)}`;
 }
 
-export default function ChannelDetail() {
+export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: () => void }) {
   const params = useParams();
   const router = useRouter();
   const toast = useToast();
-  const id = String(params.id ?? "");
+  const id = idProp ?? String(params.id ?? "");
   const [channel, setChannel] = useState<Channel | null>(null);
   const [denied, setDenied] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -96,7 +96,7 @@ export default function ChannelDetail() {
   return (
     <div className="mx-auto max-w-2xl">
       <header className="mb-4 flex items-center gap-3">
-        <Link href="/channels" className="text-[13px] text-blue-strong hover:underline">← Channels</Link>
+        <button type="button" onClick={onBack} className="text-[13px] text-blue-strong hover:underline">← Channels</button>
         <h1 className="text-[17px] font-semibold">{TYPE_LABELS[channel.type]}</h1>
         <Badge variant={channel.kind === "NUMBER" ? "blue" : "dark"}>{channel.kind === "NUMBER" ? "number channel" : "bulk service"}</Badge>
       </header>
@@ -321,7 +321,7 @@ export default function ChannelDetail() {
         onConfirm={() =>
           run(() => getApiClient().deleteChannel(id, isBulk ? undefined : deleteText), "Channel deleted.", () => {
             setDeleteOpen(false);
-            router.push("/channels");
+            onBack?.();
           })
         }
       >

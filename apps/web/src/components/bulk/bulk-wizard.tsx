@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Paperclip, Save, Sparkles, X } from "lucide-react";
 import type { ContactList, Segment, Template, Workspace } from "@sms/shared";
 import { analyzeSms, normalizePhone } from "@sms/shared";
@@ -32,15 +31,16 @@ export function BulkWizard({
   segments,
   templates,
   reloadTemplates,
+  onCreated,
 }: {
   workspace: Workspace;
   lists: ContactList[];
   segments: Segment[];
   templates: Template[];
   reloadTemplates: () => void;
+  onCreated?: (id: string) => void;
 }) {
   const toast = useToast();
-  const router = useRouter();
   const [step, setStep] = useState(1);
   const [via, setVia] = useState<"NUMBER" | "BULK_SERVICE">("NUMBER");
   const [body, setBody] = useState("");
@@ -191,7 +191,7 @@ export function BulkWizard({
         recipients: preview.recipients.map((r) => ({ phone: r.phone, name: r.name })),
       });
       toast("success", "Campaign created.");
-      router.push(`/bulk/${job.id}`);
+      onCreated?.(job.id);
     } catch (e) {
       toast("error", e instanceof ApiError ? e.message : "Could not start the campaign.");
     } finally {

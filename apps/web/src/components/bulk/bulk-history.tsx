@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import type { BulkJob } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
 import { DataTable } from "@sms/ui";
 import { Badge } from "@sms/ui";
 
-export function BulkHistory() {
+export function BulkHistory({ onOpen }: { onOpen?: (id: string) => void }) {
   const [jobs, setJobs] = useState<BulkJob[]>([]);
 
   useEffect(() => {
@@ -30,9 +29,13 @@ export function BulkHistory() {
           sortable: true,
           value: (j) => j.name,
           render: (j) => (
-            <Link href={`/bulk/${j.id}`} className="font-medium text-blue-strong hover:underline">
+            <button
+              type="button"
+              onClick={() => (onOpen ? onOpen(j.id) : null)}
+              className="font-medium text-blue-strong hover:underline"
+            >
               {j.name}
-            </Link>
+            </button>
           ),
         },
         {

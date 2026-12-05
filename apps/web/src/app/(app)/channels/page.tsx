@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ChevronRight, Plus, ShieldX } from "lucide-react";
 import type { Channel } from "@sms/shared";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getApiClient, takeStashedPath, siteBase as sb } from "@/lib/api/client";
+import { ChannelDetail } from "./[id]/detail";
 import { Button } from "@sms/ui";
 import { EmptyState } from "@sms/ui";
 
@@ -18,6 +18,20 @@ const TYPE_LABELS: Record<Channel["type"], string> = {
 export default function ChannelsPage() {
   const [channels, setChannels] = useState<Channel[] | null>(null);
   const [denied, setDenied] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Static-hosting deep links: the 404 stub stashes /channels/<id>.
+    const stash = takeStashedPath("/channels/");
+    if (stash) {
+      const id = stash.split("/")[2];
+      if (id) {
+        setDetailId(id);
+        const siteBase = sb();
+        window.history.replaceState(null, "", `${siteBase}/channels/${id}/`);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     getApiClient()
@@ -25,6 +39,10 @@ export default function ChannelsPage() {
       .then(setChannels)
       .catch((e) => setDenied(e instanceof ApiError && e.status === 403));
   }, []);
+
+  if (detailId) {
+    return <ChannelDetail id={detailId} onBack={() => setDetailId(null)} />;
+  }
 
   if (denied) {
     return (
@@ -38,11 +56,9 @@ export default function ChannelsPage() {
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between">
         <h1 className="text-[17px] font-semibold">Channels</h1>
-        <Link href="/channels/connect">
-          <Button variant="primary" size="sm">
-            <Plus size={13} /> Connect a new channel
-          </Button>
-        </Link>
+        <Button variant="primary" size="sm" onClick={() => setDetailId("__connect__")}>
+          <Plus size={13} /> Connect a new channel
+        </Button>
       </header>
 
       {channels === null ? (
@@ -54,30 +70,39 @@ export default function ChannelsPage() {
             title="No channels yet"
             description="Connect your number to start receiving and sending messages in this workspace."
             action={
-              <Link href="/channels/connect">
-                <Button variant="primary">Connect a new channel</Button>
-              </Link>
+              <Button variant="primary" onClick={() => setDetailId("__connect__")}>
+                Connect a new channel
+              </Button>
             }
           />
         </section>
       ) : (
         <section className="overflow-hidden rounded-bubble border border-border-1 bg-panel">
           {channels.map((c) => (
-            <Link
+            <button
               key={c.id}
-              href={`/channels/${c.id}`}
-              className="flex items-center gap-3 border-b border-border-2 px-4 py-3 transition-colors last:border-0 hover:bg-cloud-grey"
+              type="button"
+              onClick={() => setDetailId(c.id)}
+              className="flex w-full items-center gap-3 border-b border-border-2 px-4 py-3 text-left transition-colors last:border-0 hover:bg-cloud-grey"
             >
               <span className={`size-2.5 shrink-0 rounded-full ${c.kind === "NUMBER" ? "bg-blue-strong" : "bg-electric-blue"}`} />
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px] font-medium leading-5">{TYPE_LABELS[c.type]}</span>
                 <span className="block truncate font-mono text-[12px] text-text-muted">{c.number ?? c.messagingServiceSid ?? c.label}</span>
               </span>
-              <ChevronRight size={16} className="text-text-muted" />
-            </Link>
+              <ChevronRight size={16} className="shrink-0 text-text-muted" />
+            </button>
           ))}
         </section>
       )}
     </div>
   );
+}
+
+function ChannelConnectGate() {
+  useEffect(() => {
+    const base = sb();
+    window.location.assign(`${base}/channels/connect/`);
+  }, []);
+  return <p className="p-6 text-[13px] text-text-muted">Opening the channel catalog…</p>;
 }

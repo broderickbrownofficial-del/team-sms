@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, Download, Pause, Play, Square } from "lucide-react";
@@ -23,10 +22,11 @@ const STATUS_STYLE: Record<string, string> = {
   SKIPPED: "text-text-muted",
 };
 
-export function CampaignDetail() {
+export function CampaignDetail({ id, onBack }: { id?: string; onBack?: () => void }) {
   const params = useParams();
+  const routeId = String((Array.isArray(params?.id) ? params.id[0] : params?.id) ?? id ?? "");
+  const jobId: string = id ?? routeId;
   const toast = useToast();
-  const id = String(params.id ?? "");
   const [job, setJob] = useState<BulkJob | null>(null);
   const [recipients, setRecipients] = useState<BulkJobRecipient[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
@@ -38,7 +38,7 @@ export function CampaignDetail() {
 
   const load = useCallback(async () => {
     try {
-      const data = await getApiClient().getBulkJob(id);
+      const data = await getApiClient().getBulkJob(jobId);
       if (data) {
         setJob(data.job);
         setRecipients(data.recipients);
@@ -56,14 +56,14 @@ export function CampaignDetail() {
     void load();
     // Live progress: mock status events + a polling fallback.
     const off = getApiClient().onIncoming((e) => {
-      if (e.type === "status" && e.conversationId === id) void load();
+      if (e.type === "status" && e.conversationId === jobId) void load();
     });
     const poll = setInterval(() => void load(), 2000);
     return () => {
       off();
       clearInterval(poll);
     };
-  }, [id, load]);
+  }, [jobId, load]);
 
   const pct = job && job.counts.total > 0 ? Math.round((job.counts.sent / job.counts.total) * 100) : 0;
   const running = job?.status === "RUNNING";
@@ -98,21 +98,21 @@ export function CampaignDetail() {
   return (
     <section className="rounded-bubble border border-border-1 bg-panel">
       <header className="flex h-12 items-center gap-3 border-b border-border-1 px-4">
-        <Link href="/bulk" className="text-[13px] text-blue-strong hover:underline">
+        <button type="button" onClick={onBack} className="text-[13px] text-blue-strong hover:underline">
           ← History
-        </Link>
+        </button>
         <h1 className="text-[15px] font-semibold">{job.name}</h1>
         <Badge variant={job.status === "COMPLETED" ? "blue" : job.status === "RUNNING" ? "dark" : job.status === "CANCELLED" || job.status === "FAILED" ? "error" : "warning"}>
           {job.status.toLowerCase()}
         </Badge>
         <span className="ml-auto flex items-center gap-2">
           {running ? (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => action(() => getApiClient().pauseBulkJob(id), "Campaign paused.")}>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => action(() => getApiClient().pauseBulkJob(jobId), "Campaign paused.")}>
               <Pause size={13} /> Pause
             </Button>
           ) : null}
           {job.status === "PAUSED" || job.status === "SCHEDULED" ? (
-            <Button variant="primary" size="sm" disabled={busy} onClick={() => action(() => getApiClient().resumeBulkJob(id), "Campaign running.")}>
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => action(() => getApiClient().resumeBulkJob(jobId), "Campaign running.")}>
               <Play size={13} /> {job.status === "SCHEDULED" ? "Run now" : "Resume"}
             </Button>
           ) : null}
@@ -178,7 +178,7 @@ export function CampaignDetail() {
         danger
         busy={busy}
         onClose={() => setConfirm(null)}
-        onConfirm={() => action(() => getApiClient().cancelBulkJob(id), "Campaign cancelled.").then(() => setConfirm(null))}
+        onConfirm={() => action(() => getApiClient().cancelBulkJob(jobId), "Campaign cancelled.").then(() => setConfirm(null))}
       />
     </section>
   );

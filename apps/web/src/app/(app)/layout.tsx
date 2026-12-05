@@ -9,15 +9,14 @@ import { MeProvider, useMe } from "@/components/shell/me-context";
 import { Sidebar } from "@/components/shell/sidebar";
 import { TopBar } from "@/components/shell/top-bar";
 
-function Opening({ line }: { line: string }) {
+function Opening({ line, linkHref = "/login", linkLabel = "Sign in" }: { line: string; linkHref?: string; linkLabel?: string }) {
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
       <div className="max-w-sm rounded-bubble border border-border-1 bg-panel p-8 text-center">
         <div className="mx-auto mb-4 size-10 rounded-lg bg-electric-blue" />
         <p className="text-[14px]">{line}</p>
         <p className="mt-2 text-[13px] text-text-secondary">
-          Not signed in? <Link href="/login" className="text-blue-strong hover:underline">Sign in</Link> — the 6-digit
-          code shows in a blue banner on the sign-in page (mock email).
+          <Link href={linkHref} className="text-blue-strong hover:underline">{linkLabel}</Link>
         </p>
       </div>
     </main>
@@ -26,6 +25,7 @@ function Opening({ line }: { line: string }) {
 
 function Guard({ children }: { children: React.ReactNode }) {
   const { me, loading } = useMe();
+  const { workspaces, loading: wsLoading } = useWorkspace();
   const router = useRouter();
 
   useEffect(() => {

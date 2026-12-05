@@ -10,7 +10,7 @@ import type {
   Message,
   Template,
 } from "@sms/shared";
-import { ApiError, getApiClient, type IncomingEvent } from "@/lib/api/client";
+import { ApiError, getApiClient, takeStashedPath, siteBase as sb, type IncomingEvent } from "@/lib/api/client";
 import { useMe } from "@/components/shell/me-context";
 import { ConversationList, type ListTab } from "./conversation-list";
 import { Thread } from "./thread";
@@ -141,6 +141,19 @@ export function InboxView({ status }: { status: ConversationStatus }) {
   useEffect(() => {
     setSelectedId((cur) => (urlId !== undefined ? urlId : cur));
   }, [urlId]);
+  // Static-hosting deep links: the 404 stub stashes /inbox/<id> — consume it once.
+  useEffect(() => {
+    const seg = BASE_BY_STATUS[status];
+    const stash = takeStashedPath(`/${seg}/`);
+    if (stash) {
+      const id = stash.split("/")[2];
+      if (id) {
+        setSelectedId(id);
+        const siteBase = sb();
+        window.history.replaceState(null, "", `${siteBase}/${seg}/${id}/`);
+      }
+    }
+  }, [status]);
 
   // Fake-live: refresh + toast on incoming messages and status changes.
   const refreshRef = useRef<() => void>(() => {});

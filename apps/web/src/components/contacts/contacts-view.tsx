@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Download, FolderPlus, Import, ListPlus, Ban, CircleCheck, MoreHorizontal } from "lucide-react";
 import type { Contact, ContactList, Segment } from "@sms/shared";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getApiClient, takeStashedPath, siteBase as sb } from "@/lib/api/client";
 import { downloadCsv, toCsv } from "@sms/ui/import-file";
 import { Badge } from "@sms/ui";
 import { Button } from "@sms/ui";
@@ -58,6 +58,29 @@ export function ContactsView() {
   }, []);
 
   useEffect(load, [load]);
+
+  // Static-hosting deep links: the 404 stub stashes /contacts/lists|segments/<id>.
+  useEffect(() => {
+    const stash = takeStashedPath("/contacts/");
+    if (!stash) return;
+    const [, , kind, id] = stash.split("/");
+    if (!id) return;
+    if (kind === "lists") {
+      setSideTab("lists");
+      setActiveSegment(null);
+      setActiveList(id);
+    } else if (kind === "segments") {
+      setSideTab("segments");
+      setActiveList(null);
+      getApiClient()
+        .listSegments()
+        .then((segs) => setActiveSegment(segs.find((s) => s.id === id) ?? null))
+        .catch(() => {});
+    }
+    const siteBase = sb();
+    window.history.replaceState(null, "", `${siteBase}/contacts/${kind}/${id}/`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Selection follows the URL.
   useEffect(() => {
