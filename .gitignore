@@ -13,3 +13,7 @@ backups/
 
 .DS_Store
 coverage/
+
+# static exports
+out/
+site-out/
