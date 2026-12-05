@@ -57,9 +57,11 @@ async function main() {
     phone: randomPhone(i),
     custom: { state: "FL", batch: "50k" },
   }));
-  // a few invalid + in-sheet duplicates mixed in
+  // a few invalid + in-sheet duplicates mixed in, and two findable rows
   rows[5].phone = "not-a-phone";
   rows[6].phone = rows[7].phone; // duplicate in sheet
+  rows[100].name = "Optout Unique 100";
+  rows[101].name = "Optout Keep 101";
 
   const started = await call("/api/v1/contacts/import", { method: "POST", cookie, body: { rows } });
   check("import accepted → 200 with a job id", started.status === 200 && !!started.json?.jobId, `got ${started.status}`);
@@ -81,7 +83,7 @@ async function main() {
   // ---------- 2. opted-out contacts never returned by any send query ----------
   const list = await call("/api/v1/lists", { method: "POST", cookie, body: { name: "Send query test" } });
   check("create list → 200", list.status === 200, `got ${list.status}`);
-  const search = await call("/api/v1/contacts?search=Person%2010", { cookie });
+  const search = await call("/api/v1/contacts?search=Optout", { cookie });
   const target = (search.json?.items ?? []).find((c) => c.phone === randomPhone(100));
   const optedPhone = randomPhone(100);
   check("found the contact to opt out", !!target, `want ${optedPhone}`);
@@ -97,7 +99,7 @@ async function main() {
   await db.query(`UPDATE "Contact" SET "optedOutAt" = now(), "optOutKeyword" = 'STOP' WHERE id = $1`, [target.id]);
   await db.query(`INSERT INTO "ContactListEntry" ("contactId", "listId") VALUES ($1, $2) ON CONFLICT DO NOTHING`, [target.id, list.json.id]);
   // a second, not-opted-out contact in the list
-  const keep = (await call("/api/v1/contacts?search=" + encodeURIComponent("Person 101"), { cookie })).json.items.find((c) => c.phone === randomPhone(101));
+  const keep = (await call("/api/v1/contacts?search=Optout", { cookie })).json.items.find((c) => c.phone === randomPhone(101));
   await db.query(`INSERT INTO "ContactListEntry" ("contactId", "listId") VALUES ($1, $2) ON CONFLICT DO NOTHING`, [keep.id, list.json.id]);
   await db.end();
 
