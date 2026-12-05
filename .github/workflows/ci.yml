@@ -82,6 +82,10 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # the seed imports @sms/mock → @sms/shared types resolve from dist/
+      - name: Build shared package
+        run: pnpm --filter @sms/shared build
+
       - name: Migrate + seed + create the Owner
         env:
           DATABASE_URL: postgresql://sms:sms@localhost:5432/sms
