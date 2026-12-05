@@ -4,6 +4,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import cookieParser from "cookie-parser";
 import { Server as HttpServer } from "node:http";
 import { Server as IOServer } from "socket.io";
+import { createAdapter } from "@socket.io/redis-adapter";
 import { AppModule } from "./app.module";
 import { EventsGateway } from "./events/events.gateway";
 import { SessionGuard } from "./auth/session.guard";
@@ -29,6 +30,11 @@ async function bootstrap() {
   // Socket.IO for live updates (SPEC › Tech stack): import progress, etc.
   const httpServer = app.getHttpServer() as HttpServer;
   const io = new IOServer(httpServer, { cors: { origin: origins, credentials: true } });
+  // The Redis adapter: rooms and emits work across API instances.
+  const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
+  const pubClient = new (await import("ioredis")).default(redisUrl, { maxRetriesPerRequest: null });
+  const subClient = pubClient.duplicate();
+  io.adapter(createAdapter(pubClient, subClient));
   const guard = app.get(SessionGuard);
   app.get(EventsGateway).attach(io, guard);
   console.log(`API listening on 0.0.0.0:${port} (prefix /api)`);

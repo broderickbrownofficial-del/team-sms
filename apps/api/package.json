@@ -26,6 +26,7 @@
     "@prisma/client": "^6.2.0",
     "@sms/mock": "workspace:*",
     "@sms/shared": "workspace:*",
+    "@socket.io/redis-adapter": "^8.3.0",
     "bullmq": "^5.81.6",
     "cookie-parser": "^1.4.7",
     "ioredis": "^5.11.1",

@@ -4,6 +4,7 @@ import IORedis from "ioredis";
 import { QUEUES, type BulkJobData, type OutboundJobData } from "@sms/shared";
 import { processWebhookEvent } from "./process-webhook";
 import { processImportJob } from "./process-import";
+import { sendOutboundMessage } from "./send-outbound";
 
 /**
  * Background worker in its own container, so bulk sends survive restarts and
@@ -39,12 +40,11 @@ new Worker<{ importJobId: string }>(
   { connection },
 );
 
-new Worker<OutboundJobData>(
+new Worker<{ messageId: string; idempotencyKey: string }>(
   QUEUES.outbound,
   async (job) => {
     log(QUEUES.outbound, job);
-    // Step 6/7 will load the message row, resolve the channel's provider
-    // adapter, send with the idempotency key and record the provider SID.
+    await sendOutboundMessage(job.data.messageId, job.data.idempotencyKey);
   },
   { connection },
 );

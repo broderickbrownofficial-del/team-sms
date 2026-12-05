@@ -13,6 +13,7 @@ export class QueueService implements OnModuleDestroy {
   });
   private readonly webhookQueue = new Queue("webhook-events", { connection: this.connection });
   private readonly importQueue = new Queue("contact-imports", { connection: this.connection });
+  private readonly outboundQueue = new Queue("outbound-messages", { connection: this.connection });
   readonly enabled: boolean;
 
   constructor() {
@@ -29,6 +30,41 @@ export class QueueService implements OnModuleDestroy {
     } catch (e) {
       // fall back to synchronous processing paths later; the job row keeps state
       console.error(`Could not enqueue import job ${jobId}: ${String(e)}`);
+    }
+  }
+
+  /** Outbound replies: processed by the worker with the idempotency key. */
+  async enqueueOutboundMessage(messageId: string, idempotencyKey: string): Promise<void> {
+    if (!this.enabled) return;
+    if (this.connection.status !== "ready" && this.connection.status !== "connecting") {
+      this.connection.connect().catch(() => {});
+    }
+    try {
+      await this.outboundQueue.add(
+        "send",
+        { messageId, idempotencyKey },
+        { jobId: idempotencyKey, attempts: 5, backoff: { type: "exponential", delay: 3000 } },
+      );
+    } catch (e) {
+      console.error(`Could not enqueue outbound message ${messageId}: ${String(e)}`);
+    }
+  }
+
+  /** Scheduled sends: DELAYED jobs until the scheduled moment (SPEC › Compose). */
+  async enqueueScheduledMessage(messageId: string, idempotencyKey: string, when: Date): Promise<void> {
+    if (!this.enabled) return;
+    if (this.connection.status !== "ready" && this.connection.status !== "connecting") {
+      this.connection.connect().catch(() => {});
+    }
+    const delay = Math.max(0, when.getTime() - Date.now());
+    try {
+      await this.outboundQueue.add(
+        "send",
+        { messageId, idempotencyKey },
+        { jobId: idempotencyKey, delay, attempts: 5, backoff: { type: "exponential", delay: 3000 } },
+      );
+    } catch (e) {
+      console.error(`Could not schedule message ${messageId}: ${String(e)}`);
     }
   }
 

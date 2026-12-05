@@ -7,6 +7,7 @@ import { ChannelsModule } from "./channels/channels.module";
 import { BulkModule } from "./bulk/bulk.module";
 import { EventsModule } from "./events/events.module";
 import { ContactsModule } from "./contacts/contacts.module";
+import { ConversationsModule } from "./conversations/conversations.module";
 import { ProvidersModule } from "./providers/providers.module";
 import { TeamModule } from "./team/team.module";
 
@@ -21,6 +22,7 @@ import { TeamModule } from "./team/team.module";
     ProvidersModule,
     ChannelsModule,
     ContactsModule,
+    ConversationsModule,
     BulkModule,
   ],
 })

@@ -155,6 +155,8 @@ export class ChannelsService {
         registrationStatus: RegistrationStatus.PENDING,
       },
     });
+    // The creator may use the channel; owners/admins are allowed implicitly.
+    await this.prisma.channelUser.create({ data: { channelId: channel.id, userId: session.id } }).catch(() => {});
     await this.audit.write(session.workspaceId, session.id, "channel", `${channel.name} connected.`);
     return channelRow(channel);
   }

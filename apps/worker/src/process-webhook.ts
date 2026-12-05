@@ -12,6 +12,18 @@ import { DELIVERY_RANK, type MessageStatus } from "@sms/shared";
 
 const prisma = new PrismaClient();
 
+/** Live relay to the API's Socket.IO gateway (redis pub/sub). */
+import IORedis from "ioredis";
+const redis = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: null, lazyConnect: true });
+redis.connect().catch(() => {});
+async function emit(workspaceId: string, event: string, data: unknown): Promise<void> {
+  try {
+    await redis.publish("ws-events", JSON.stringify({ workspaceId, event, data }));
+  } catch {
+    /* best-effort */
+  }
+}
+
 const TWILIO_STATUS_MAP: Record<string, MessageStatus> = {
   queued: "QUEUED",
   accepted: "QUEUED",
@@ -74,6 +86,9 @@ async function applyStatus(
       errorCode: incoming === "FAILED" || incoming === "UNDELIVERED" ? ((payload.ErrorCode as string | undefined) ?? null) : null,
       deliveredAt: incoming === "DELIVERED" ? new Date() : message.deliveredAt,
     },
+  });
+  await emit(workspaceId, "message:status", {
+    conversationId: message.conversationId, messageId: message.id, status: incoming,
   });
 }
 
@@ -153,6 +168,16 @@ async function applyInbound(
       unreadCount: { increment: 1 },
       lastMessageAt: message.createdAt,
       lastMessagePreview: body.slice(0, 120),
+    },
+  });
+  // Live: every signed-in teammate's inbox gets the new message.
+  await emit(channel.workspaceId, "message:new", {
+    conversationId: conversation.id,
+    message: {
+      id: message.id,
+      direction: "INBOUND",
+      body,
+      contactName: `${contact.firstName ?? ""} ${contact.lastName ?? ""}`.trim() || phone,
     },
   });
 
