@@ -6,5 +6,7 @@ import { BulkController } from "./bulk.controller";
 @Module({
   imports: [AuthModule, ContactsModule],
   controllers: [BulkController],
+  providers: [BulkService],
+  exports: [BulkService],
 })
 export class BulkModule {}
