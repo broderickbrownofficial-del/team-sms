@@ -131,12 +131,18 @@ async function main() {
   const sentCount = final?.counts?.sent ?? 0;
   check("all recipients sent exactly once", sentCount === recipientCount, `sent=${sentCount}/${recipientCount}`);
 
-  // the pg client can drop across the kill/restart window — reconnect on demand
+  // the pg client can drop across the kill/restart window — a closed pg Client
+  // cannot revive, so replace it wholesale.
   async function q(sql, args) {
     for (let i = 0; i < 3; i++) {
-      try { return await db.query(sql, args); } catch (e) {
+      try {
+        return await db.query(sql, args);
+      } catch (e) {
         if (!String(e).includes("closed")) throw e;
-        await db.connect().catch(() => {});
+        await new Promise((r) => setTimeout(r, 400));
+        try { await db.end(); } catch { /* already closed */ }
+        db = new PgClient({ connectionString: process.env.DATABASE_URL });
+        await db.connect();
       }
     }
     throw new Error("db unreachable");
