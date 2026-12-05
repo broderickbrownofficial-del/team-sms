@@ -8,12 +8,10 @@
  * running (redis), and a workspace + owner seeded.
  */
 import crypto from "node:crypto";
-import pg from "pg";
-import { createRequire } from "node:module";
 
-const require = createRequire(new URL("../apps/api/package.json", import.meta.url));
-const { Client: PgClient } = require("pg");
-const argon2 = require("@node-rs/argon2");
+// pg and @node-rs/argon2 are dependencies of the API app (pnpm resolves them there).
+const apiRequire = createRequire(new URL("../apps/api/package.json", import.meta.url));
+const PgClient = apiRequire("pg").Client;
 
 const API = process.env.API_URL ?? "http://localhost:3000";
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
