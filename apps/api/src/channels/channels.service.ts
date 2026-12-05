@@ -56,16 +56,19 @@ export class ChannelsService {
     return channel.credentialsEnc ? (JSON.parse(decryptSecret(channel.credentialsEnc)) as Record<string, string>) : {};
   }
 
-  async list(workspaceId: string | null): Promise<SharedChannel[]> {
-    const rows = await this.prisma.channel.findMany({
-      where: { workspaceId: workspaceId ?? undefined },
-      orderBy: { createdAt: "asc" },
-    });
+  async list(session: { id: string; role: string; workspaceId: string | null }): Promise<SharedChannel[]> {
+    const where: Prisma.ChannelWhereInput = { workspaceId: session.workspaceId ?? undefined };
+    // Agents only see channels they are allowed to use (SPEC › Channels);
+    // Owner/Admin see every channel in the workspace.
+    if (session.role === "AGENT") where.users = { some: { userId: session.id } };
+    const rows = await this.prisma.channel.findMany({ where, orderBy: { createdAt: "asc" } });
     return rows.map((c) => channelRow(c));
   }
 
-  async get(workspaceId: string | null, id: string): Promise<SharedChannel> {
-    const c = await this.prisma.channel.findFirst({ where: { id, workspaceId: workspaceId ?? undefined } });
+  async get(session: { id: string; role: string; workspaceId: string | null }, id: string): Promise<SharedChannel> {
+    const where: Prisma.ChannelWhereInput = { id, workspaceId: session.workspaceId ?? undefined };
+    if (session.role === "AGENT") where.users = { some: { userId: session.id } };
+    const c = await this.prisma.channel.findFirst({ where });
     if (!c) throw new NotFoundException("Channel not found.");
     return channelRow(c);
   }
