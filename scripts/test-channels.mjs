@@ -114,7 +114,7 @@ async function main() {
   check("valid signature accepted → 200", first === 200, `got ${first}`);
   const second = await postTwilioWebhook(CHANNEL_ID, inboundParams);
   check("duplicate delivery answered 200", second === 200, `got ${second}`);
-  await new Promise((r) => setTimeout(r, 1500)); // worker processes
+  await new Promise((r) => setTimeout(r, 2000)); // worker processes
   const eventCount = await db.query(`SELECT count(*)::int AS n FROM "WebhookEvent" WHERE "providerEventId" = $1`, ["SM_TEST_INBOUND"]);
   check("duplicate ignored (one event row)", eventCount.rows[0].n === 1, `rows=${eventCount.rows[0].n}`);
   const msgCount = await db.query(`SELECT count(*)::int AS n FROM "Message" WHERE "providerMessageId" = $1`, ["SM_TEST_INBOUND"]);
@@ -135,14 +135,18 @@ async function main() {
     MessageSid: "SM_TEST_STATUS", MessageStatus: "delivered", To: NUMBER,
   });
   check("delivered receipt accepted", delivered === 200, `got ${delivered}`);
-  await new Promise((r) => setTimeout(r, 1500));
-  const afterDelivered = await db.query(`SELECT status FROM "Message" WHERE "providerMessageId" = $1`, ["SM_TEST_STATUS"]);
+  let afterDelivered = { rows: [{ status: "SENT" }] };
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    afterDelivered = await db.query(`SELECT status FROM "Message" WHERE "providerMessageId" = $1`, ["SM_TEST_STATUS"]);
+    if (afterDelivered.rows[0]?.status === "DELIVERED") break;
+  }
   check("message delivered", afterDelivered.rows[0]?.status === "DELIVERED", afterDelivered.rows[0]?.status);
   const sentLate = await postTwilioWebhook(CHANNEL_ID, {
     MessageSid: "SM_TEST_STATUS", MessageStatus: "sent", To: NUMBER,
   });
   check("late sent receipt accepted", sentLate === 200, `got ${sentLate}`);
-  await new Promise((r) => setTimeout(r, 1500));
+  await new Promise((r) => setTimeout(r, 2000)); // give the worker a chance to (wrongly) process it
   const afterSent = await db.query(`SELECT status FROM "Message" WHERE "providerMessageId" = $1`, ["SM_TEST_STATUS"]);
   check("delivered then sent STAYS delivered", afterSent.rows[0]?.status === "DELIVERED", afterSent.rows[0]?.status);
 

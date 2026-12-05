@@ -70,17 +70,11 @@ async function applyStatus(
     where: { id: message.id },
     data: {
       status: incoming,
-      errorMessage: (payload.ErrorMessage as string | undefined) ?? null,
-      errorCode: (payload.ErrorCode as string | undefined) ?? null,
+      errorMessage: incoming === "FAILED" || incoming === "UNDELIVERED" ? ((payload.ErrorMessage as string | undefined) ?? null) : null,
+      errorCode: incoming === "FAILED" || incoming === "UNDELIVERED" ? ((payload.ErrorCode as string | undefined) ?? null) : null,
       deliveredAt: incoming === "DELIVERED" ? new Date() : message.deliveredAt,
     },
   });
-  if (incoming === "DELIVERED") {
-    const conv = await prisma.message.findUnique({ where: { id: message.id }, select: { conversationId: true } });
-    if (conv) {
-      await prisma.message.updateMany({ where: { conversationId: conv.conversationId }, data: {} });
-    }
-  }
 }
 
 async function applyInbound(

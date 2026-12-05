@@ -101,7 +101,10 @@ export class WebhookController {
   /** The provider's own event/message id — our dedupe key. */
   private eventId(provider: string, body: Record<string, unknown>): string {
     if (provider === "twilio") {
-      return String(body.MessageSid ?? body.CallSid ?? cryptoRandom());
+      // A status receipt shares the MessageSid with earlier receipts — the
+      // STATUS is what makes this a NEW event (retries replay the same one).
+      const status = body.MessageStatus ? `:${body.MessageStatus}` : "";
+      return String(body.MessageSid ?? body.CallSid ?? cryptoRandom()) + status;
     }
     if (provider === "telnyx") {
       const data = body.data as Record<string, unknown> | undefined;
