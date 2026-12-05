@@ -101,13 +101,13 @@ async function main() {
 
   console.log(`[test] letting the worker process a few, then killing it…`);
   await new Promise((r) => setTimeout(r, 6000)); // ~6 sends at the 1s/channel gap
-  // KILL the worker (SIGKILL) mid-job
-  const { execSync } = await import("node:child_process");
-  try {
-    execSync("pkill -9 -f 'worker/dist/index.js' || true", { stdio: "ignore" });
-    console.log("[test] worker KILLED mid-job");
-  } catch {
-    console.log("[test] worker already stopped");
+  // KILL the worker (SIGKILL) mid-job — by pid, recorded by the CI step.
+  const workerPid = process.env.WORKER_PID_PATH ? (await import("node:fs")).readFileSync(process.env.WORKER_PID_PATH, "utf8").trim() : null;
+  if (workerPid) {
+    try { process.kill(Number(workerPid), "SIGKILL"); console.log("[test] worker KILLED mid-job (pid " + workerPid + ")"); } catch { console.log("[test] worker already stopped"); }
+  } else {
+    const { execSync } = await import("node:child_process");
+    try { execSync("pkill -9 -f 'worker/dist/index.js' || true", { stdio: "ignore" }); console.log("[test] worker KILLED (pattern)"); } catch { console.log("[test] worker pattern-kill failed"); }
   }
   const midJob = await call(`/api/v1/bulk/jobs/${jobId}`, { cookie });
   const midCount = midJob.json?.counts?.sent ?? 0;
@@ -131,14 +131,25 @@ async function main() {
   const sentCount = final?.counts?.sent ?? 0;
   check("all recipients sent exactly once", sentCount === recipientCount, `sent=${sentCount}/${recipientCount}`);
 
+  // the pg client can drop across the kill/restart window — reconnect on demand
+  async function q(sql, args) {
+    for (let i = 0; i < 3; i++) {
+      try { return await db.query(sql, args); } catch (e) {
+        if (!String(e).includes("closed")) throw e;
+        await db.connect().catch(() => {});
+      }
+    }
+    throw new Error("db unreachable");
+  }
+
   // no duplicates: every (jobId, phone) has ONE message; provider ids unique per phone
-  const dupCheck = await db.query(
+  const dupCheck = await q(
     `SELECT phone, count(*)::int AS n FROM "Message" WHERE "bulkJobId" = $1 GROUP BY phone HAVING count(*) > 1`,
     [jobId],
   );
   check("no duplicate messages per number", dupCheck.rows.length === 0, `dups=${dupCheck.rows.length}`);
   const progress = await call(`/api/v1/bulk/jobs/${jobId}`, { cookie });
-  check("counts match the recipient rows", progress.json?.counts?.sent === (await db.query(`SELECT count(*)::int AS n FROM "BulkJobRecipient" WHERE "jobId" = $1 AND status = 'SENT'`, [jobId])).rows[0].n);
+  check("counts match the recipient rows", progress.json?.counts?.sent === (await q(`SELECT count(*)::int AS n FROM "BulkJobRecipient" WHERE "jobId" = $1 AND status = 'SENT'`, [jobId])).rows[0].n);
   await db.end();
 
   // ---------- 3. pause / resume / cancel ----------

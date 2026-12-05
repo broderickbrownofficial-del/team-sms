@@ -418,12 +418,13 @@ jobs:
           REDIS_URL: redis://localhost:6379
           OWNER_PASSWORD: password123
           BULK_RECIPIENTS: "40"
+          WORKER_PID_PATH: /tmp/worker.pid
         run: |
-          # the test starts the worker itself, kills it mid-job and restarts it
+          # the test kills THIS worker mid-job (pid file) and restarts its own
           node apps/worker/dist/index.js &
-          WORKER_PID=$!
+          echo $! > /tmp/worker.pid
           sleep 2
           node scripts/test-bulk.mjs
           STATUS=$?
-          kill -9 $WORKER_PID 2>/dev/null || true
+          kill -9 $(cat /tmp/worker.pid) 2>/dev/null || true
           exit $STATUS
