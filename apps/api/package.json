@@ -29,10 +29,12 @@
     "bullmq": "^5.81.6",
     "cookie-parser": "^1.4.7",
     "ioredis": "^5.11.1",
+    "libphonenumber-js": "^1.13.18",
     "nodemailer": "^10.6.3",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",

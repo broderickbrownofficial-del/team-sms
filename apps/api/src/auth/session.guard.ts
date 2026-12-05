@@ -13,6 +13,11 @@ export class SessionGuard implements CanActivate {
     (req as RequestWithUser).user = user;
     return true;
   }
+
+  /** Socket connections authenticate with the same session cookie. */
+  async canConnect(token: string | undefined) {
+    return this.auth.userForToken(token);
+  }
 }
 
 export const SESSION_COOKIE_NAME = "sms_session";

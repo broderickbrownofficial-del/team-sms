@@ -10,10 +10,10 @@
     "dev": "tsc -p tsconfig.json --watch"
   },
   "dependencies": {
-    "libphonenumber-js": "^1.11.17"
+    "libphonenumber-js": "^1.13.18"
   },
   "devDependencies": {
-    "typescript": "^5.7.3",
-    "@types/node": "^22.10.0"
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3"
   }
 }

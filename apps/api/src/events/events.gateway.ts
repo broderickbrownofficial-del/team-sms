@@ -1,0 +1,51 @@
+import { Injectable } from "@nestjs/common";
+import { Server } from "socket.io";
+import IORedis from "ioredis";
+import { SessionGuard } from "../auth/session.guard";
+
+/**
+ * Socket.IO gateway (docs/SPEC.md › Tech stack: live updates over Socket.IO).
+ * The worker publishes progress on a redis pub/sub channel; this gateway
+ * relays it to the signed-in user's workspace room.
+ */
+@Injectable()
+export class EventsGateway {
+  private server: Server | null = null;
+  private subscriber: IORedis | null = null;
+
+  attach(server: Server, guard: SessionGuard): void {
+    this.server = server;
+    server.on("connection", async (socket) => {
+      // The browser connects with credentials; the session cookie identifies it.
+      const cookie = socket.handshake.headers.cookie ?? "";
+      const token = /sms_session=([^;]+)/.exec(cookie)?.[1];
+      const user = await guard.canConnect(token);
+      if (!user) {
+        socket.disconnect(true);
+        return;
+      }
+      if (user.workspaceId) socket.join(`ws:${user.workspaceId}`);
+      socket.on("disconnect", () => {});
+    });
+
+    // Relay worker-published events into the workspace rooms.
+    const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
+    this.subscriber = new IORedis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: null });
+    this.subscriber.connect().catch(() => {});
+    this.subscriber.subscribe("ws-events", (err) => {
+      if (err) return;
+    });
+    this.subscriber.on("message", (_channel, message) => {
+      try {
+        const { workspaceId, event, data } = JSON.parse(message) as { workspaceId: string; event: string; data: unknown };
+        this.server?.to(`ws:${workspaceId}`).emit(event, data);
+      } catch {
+        /* ignore malformed */
+      }
+    });
+  }
+
+  async close() {
+    await this.subscriber?.quit().catch(() => {});
+  }
+}

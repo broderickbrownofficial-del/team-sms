@@ -3,6 +3,7 @@ import { Job, Worker } from "bullmq";
 import IORedis from "ioredis";
 import { QUEUES, type BulkJobData, type OutboundJobData } from "@sms/shared";
 import { processWebhookEvent } from "./process-webhook";
+import { processImportJob } from "./process-import";
 
 /**
  * Background worker in its own container, so bulk sends survive restarts and
@@ -25,6 +26,15 @@ new Worker<{ eventId: string }>(
   async (job) => {
     log("webhook-events", job);
     await processWebhookEvent(job.data.eventId);
+  },
+  { connection },
+);
+
+new Worker<{ importJobId: string }>(
+  "contact-imports",
+  async (job) => {
+    log("contact-imports", job);
+    await processImportJob(job.data.importJobId);
   },
   { connection },
 );

@@ -13,7 +13,8 @@
     "@sms/shared": "workspace:*",
     "bullmq": "^5.34.0",
     "dotenv": "^18.0.10",
-    "ioredis": "^5.4.2"
+    "ioredis": "^5.4.2",
+    "libphonenumber-js": "^1.13.18"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

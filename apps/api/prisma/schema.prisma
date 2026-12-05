@@ -49,6 +49,7 @@ model Workspace {
   dailyStats        DailyStat[]
   optOutEvents      OptOutEvent[]
   webhookEvents     WebhookEvent[]
+  importJobs        ImportJob[]
   invites           Invite[]
   bulkJobRecipients BulkJobRecipient[]
   consentRecords    ConsentRecord[]
@@ -300,8 +301,9 @@ model List {
   name        String
   createdAt   DateTime @default(now())
 
-  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  entries   ContactListEntry[]
+  workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  entries    ContactListEntry[]
+  importJobs ImportJob[]
 
   @@unique([workspaceId, name])
   @@index([name])
@@ -627,6 +629,40 @@ model WebhookEvent {
   channel   Channel?   @relation(fields: [channelId], references: [id])
 
   @@index([processedAt])
+}
+
+// ---------- Imports (background jobs) ----------
+
+/// One uploaded sheet; processed by the worker with progress published live.
+model ImportJob {
+  id          String          @id @default(uuid())
+  workspaceId String
+  listId      String?
+  status      ImportJobStatus @default(QUEUED)
+  total       Int             @default(0)
+  processed   Int             @default(0)
+  added       Int             @default(0)
+  updated     Int             @default(0)
+  duplicates  Int             @default(0)
+  invalid     Int             @default(0)
+  optedOut    Int             @default(0)
+  error       String?
+  /// The uploaded rows, consumed by the worker.
+  payload     Json?
+  createdAt   DateTime        @default(now())
+  finishedAt  DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  list      List?     @relation(fields: [listId], references: [id])
+
+  @@index([workspaceId, createdAt])
+}
+
+enum ImportJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
 }
 
 // ---------- Automation ----------

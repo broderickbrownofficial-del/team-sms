@@ -4,6 +4,8 @@ import { AuthModule } from "./auth/auth.module";
 import { HealthModule } from "./health/health.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { ChannelsModule } from "./channels/channels.module";
+import { BulkModule } from "./bulk/bulk.module";
+import { ContactsModule } from "./contacts/contacts.module";
 import { ProvidersModule } from "./providers/providers.module";
 import { TeamModule } from "./team/team.module";
 
@@ -16,6 +18,8 @@ import { TeamModule } from "./team/team.module";
     HealthModule,
     ProvidersModule,
     ChannelsModule,
+    ContactsModule,
+    BulkModule,
   ],
 })
 export class AppModule {}

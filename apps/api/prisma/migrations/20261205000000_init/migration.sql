@@ -56,6 +56,9 @@ CREATE TYPE "FollowUpStatus" AS ENUM ('PENDING', 'DONE');
 CREATE TYPE "OptOutSource" AS ENUM ('INBOUND_KEYWORD', 'IMPORT', 'MANUAL', 'WEB_FORM', 'API');
 
 -- CreateEnum
+CREATE TYPE "ImportJobStatus" AS ENUM ('QUEUED', 'RUNNING', 'DONE', 'FAILED');
+
+-- CreateEnum
 CREATE TYPE "AutoActionType" AS ENUM ('AFTER_HOURS_REPLY', 'AUTO_ARCHIVE_ON_OPTOUT', 'BLOCK_ON_ERROR', 'BLOCK_ON_KEYWORD', 'MOVE_ON_REPLY', 'FALLBACK_CHANNEL', 'RECURRING_MESSAGING');
 
 -- CreateTable
@@ -408,6 +411,27 @@ CREATE TABLE "WebhookEvent" (
 );
 
 -- CreateTable
+CREATE TABLE "ImportJob" (
+    "id" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "listId" TEXT,
+    "status" "ImportJobStatus" NOT NULL DEFAULT 'QUEUED',
+    "total" INTEGER NOT NULL DEFAULT 0,
+    "processed" INTEGER NOT NULL DEFAULT 0,
+    "added" INTEGER NOT NULL DEFAULT 0,
+    "updated" INTEGER NOT NULL DEFAULT 0,
+    "duplicates" INTEGER NOT NULL DEFAULT 0,
+    "invalid" INTEGER NOT NULL DEFAULT 0,
+    "optedOut" INTEGER NOT NULL DEFAULT 0,
+    "error" TEXT,
+    "payload" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "finishedAt" TIMESTAMP(3),
+
+    CONSTRAINT "ImportJob_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "AutoAction" (
     "id" TEXT NOT NULL,
     "workspaceId" TEXT NOT NULL,
@@ -635,6 +659,9 @@ CREATE UNIQUE INDEX "WebhookEvent_providerEventId_key" ON "WebhookEvent"("provid
 CREATE INDEX "WebhookEvent_processedAt_idx" ON "WebhookEvent"("processedAt");
 
 -- CreateIndex
+CREATE INDEX "ImportJob_workspaceId_createdAt_idx" ON "ImportJob"("workspaceId", "createdAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "AutoAction_workspaceId_type_key" ON "AutoAction"("workspaceId", "type");
 
 -- CreateIndex
@@ -798,6 +825,12 @@ ALTER TABLE "WebhookEvent" ADD CONSTRAINT "WebhookEvent_workspaceId_fkey" FOREIG
 
 -- AddForeignKey
 ALTER TABLE "WebhookEvent" ADD CONSTRAINT "WebhookEvent_channelId_fkey" FOREIGN KEY ("channelId") REFERENCES "Channel"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ImportJob" ADD CONSTRAINT "ImportJob_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ImportJob" ADD CONSTRAINT "ImportJob_listId_fkey" FOREIGN KEY ("listId") REFERENCES "List"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "AutoAction" ADD CONSTRAINT "AutoAction_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -1,7 +1,11 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import cookieParser from "cookie-parser";
+import { Server as HttpServer } from "node:http";
+import { Server as IOServer } from "socket.io";
 import { AppModule } from "./app.module";
+import { EventsGateway } from "./events/events.gateway";
+import { SessionGuard } from "./auth/session.guard";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { logger: ["log", "warn", "error"], rawBody: true });
@@ -13,6 +17,11 @@ async function bootstrap() {
   app.enableShutdownHooks();
   const port = Number(process.env.API_PORT ?? 3000);
   await app.listen(port, "0.0.0.0");
+  // Socket.IO for live updates (SPEC › Tech stack): import progress, etc.
+  const httpServer = app.getHttpServer() as HttpServer;
+  const io = new IOServer(httpServer, { cors: { origin: origins, credentials: true } });
+  const guard = app.get(SessionGuard);
+  app.get(EventsGateway).attach(io, guard);
   console.log(`API listening on 0.0.0.0:${port} (prefix /api)`);
 }
 

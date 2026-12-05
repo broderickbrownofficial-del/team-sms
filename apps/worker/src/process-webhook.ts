@@ -77,6 +77,8 @@ async function applyStatus(
   });
 }
 
+const OPT_OUT_KEYWORDS = ["STOP", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"];
+
 async function applyInbound(
   event: { id: string; channelId: string | null },
   payload: Record<string, unknown>,
@@ -101,6 +103,17 @@ async function applyInbound(
         consentAt: new Date(),
       },
     });
+  }
+
+  // ---------- compliance keywords FIRST (docs/SPEC.md › Auto actions) ----------
+  const word = body.trim().toUpperCase();
+  if (OPT_OUT_KEYWORDS.includes(word)) {
+    await optOut(contact.id, channel.workspaceId, word, body, channel.id, payload.MessageSid);
+    return; // nothing else runs for an opt-out
+  }
+  if (word === "START") {
+    await reSubscribe(contact.id, channel.workspaceId);
+    // fall through: the message still shows in the thread
   }
 
   // Find-or-create the open conversation with this contact.
@@ -141,6 +154,72 @@ async function applyInbound(
       lastMessageAt: message.createdAt,
       lastMessagePreview: body.slice(0, 120),
     },
+  });
+
+  // HELP always gets an automatic reply with the business name + opt-out text.
+  if (word === "HELP") {
+    const settings = await prisma.workspaceSettings.findUnique({ where: { workspaceId: channel.workspaceId } });
+    const businessName = settings?.businessName ?? "Our team";
+    await prisma.message.create({
+      data: {
+        workspaceId: channel.workspaceId,
+        conversationId: conversation.id,
+        direction: "OUTBOUND",
+        status: "SENT",
+        body: `${businessName}: reply STOP to stop, HELP for help. Msg&data rates may apply. Reply STOP to opt out.`,
+        to: phone,
+        providerMessageId: `help-${event.id}`,
+      },
+    });
+    await prisma.conversation.update({
+      where: { id: conversation.id },
+      data: { lastMessageAt: new Date() },
+    });
+  }
+}
+
+/** STOP / UNSUBSCRIBE / CANCEL / END / QUIT: opted out forever (until START). */
+async function optOut(
+  contactId: string,
+  workspaceId: string,
+  keyword: string,
+  rawText: string,
+  channelId: string | null,
+  providerEventId: unknown,
+): Promise<void> {
+  const now = new Date();
+  await prisma.contact.update({
+    where: { id: contactId },
+    data: { optedOutAt: now, optOutKeyword: keyword },
+  });
+  await prisma.optOutEvent.create({
+    data: { workspaceId, contactId, channelId, keyword, rawText, source: "INBOUND_KEYWORD" },
+  });
+  // Auto archive on opt-out (always-on rule).
+  await prisma.conversation.updateMany({
+    where: { workspaceId, contactId, status: "INBOX" },
+    data: { status: "ARCHIVED", archivedAt: now, unreadCount: 0 },
+  });
+  // The opt-out text itself still lands in the thread for the audit trail.
+  await prisma.message.upsert({
+    where: { providerMessageId: String(providerEventId ?? `optout-${contactId}-${now.getTime()}`) },
+    update: {},
+    create: {
+      workspaceId,
+      conversationId: (await prisma.conversation.findFirst({ where: { workspaceId, contactId }, select: { id: true } }))?.id ?? "none",
+      direction: "INBOUND",
+      status: "RECEIVED",
+      body: rawText,
+      providerMessageId: String(providerEventId ?? `optout-${contactId}-${now.getTime()}`),
+    },
+  }).catch(() => {});
+}
+
+/** START re-subscribes: clears the opt-out (SPEC › Access notes; SMS compliance). */
+async function reSubscribe(contactId: string, workspaceId: string): Promise<void> {
+  await prisma.contact.update({
+    where: { id: contactId },
+    data: { optedOutAt: null, optOutKeyword: null },
   });
 }
 
