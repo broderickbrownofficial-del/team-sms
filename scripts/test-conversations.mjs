@@ -7,6 +7,7 @@
  * Requires: API (DATABASE_URL + ENCRYPTION_KEY + redis), worker, seed + owner.
  */
 import { createRequire } from "node:module";
+import crypto from "node:crypto";
 
 const require2 = createRequire(new URL("../apps/web/package.json", import.meta.url));
 const { io } = require2("socket.io-client");
@@ -132,7 +133,6 @@ async function main() {
   check("outbound send processed through the queue → SENT", statusNow === "SENT", `status=${statusNow}`);
 
   // ---------- 2. an agent cannot read a channel they are not allowed on ----------
-  const crypto = await import("node:crypto");
   const requireApi = createRequire(new URL("../apps/api/package.json", import.meta.url));
   const { Client: PgClient } = requireApi("pg");
   const db = new PgClient({ connectionString: process.env.DATABASE_URL });
