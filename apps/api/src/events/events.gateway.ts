@@ -33,8 +33,9 @@ export class EventsGateway {
       this.logger.log(`socket connecting (${socket.id})`);
       // The browser connects with credentials; the session cookie identifies it.
       const cookie = socket.handshake.headers.cookie ?? "";
+      // Express URI-encodes the cookie value; the raw header needs decoding.
       const token = /sms_session=([^;]+)/.exec(cookie)?.[1];
-      const user = await guard.canConnect(token);
+      const user = await guard.canConnect(token ? decodeURIComponent(token) : undefined);
       if (!user) {
         fileLog(`socket auth FAILED ${socket.id}`);
         this.logger.warn(`socket auth failed — disconnecting (${socket.id})`);
