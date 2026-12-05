@@ -8,6 +8,7 @@
  * running (redis), and a workspace + owner seeded.
  */
 import crypto from "node:crypto";
+import { createRequire } from "node:module";
 
 // pg and @node-rs/argon2 are dependencies of the API app (pnpm resolves them there).
 const apiRequire = createRequire(new URL("../apps/api/package.json", import.meta.url));
