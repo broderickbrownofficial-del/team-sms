@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { ContactList, Segment, Template } from "@sms/shared";
-import { getApiClient, siteBase as sb } from "@/lib/api/client";
+import { getClient, siteBase as sb } from "@/lib/api/client";
 import { useRouteId, writeRouteId } from "@/lib/route";
 import { Tabs } from "@sms/ui";
 import { useWorkspace } from "@/components/shell/workspace-context";
@@ -21,9 +21,9 @@ export function BulkMessagingView() {
   const [detailId, setDetailId] = useState<string | null>(routeId ?? null);
 
   useEffect(() => {
-    getApiClient().listLists().then(setLists).catch(() => {});
-    getApiClient().listSegments().then(setSegments).catch(() => {});
-    getApiClient().listTemplates().then(setTemplates).catch(() => {});
+    getClient("bulk").listLists().then(setLists).catch(() => {});
+    getClient("bulk").listSegments().then(setSegments).catch(() => {});
+    getClient("bulk").listTemplates().then(setTemplates).catch(() => {});
   }, []);
 
   // The URL stays addressable (refresh + back/forward work).
@@ -60,7 +60,7 @@ export function BulkMessagingView() {
           segments={segments}
           templates={templates}
           onCreated={(id) => setDetailId(id)}
-          reloadTemplates={() => getApiClient().listTemplates().then(setTemplates).catch(() => {})}
+          reloadTemplates={() => getClient("bulk").listTemplates().then(setTemplates).catch(() => {})}
         />
       ) : null}
       {tab === "history" ? (

@@ -14,6 +14,7 @@ export class QueueService implements OnModuleDestroy {
   private readonly webhookQueue = new Queue("webhook-events", { connection: this.connection });
   private readonly importQueue = new Queue("contact-imports", { connection: this.connection });
   private readonly outboundQueue = new Queue("outbound-messages", { connection: this.connection });
+  private readonly bulkQueue = new Queue("bulk-jobs", { connection: this.connection });
   readonly enabled: boolean;
 
   constructor() {
@@ -65,6 +66,32 @@ export class QueueService implements OnModuleDestroy {
       );
     } catch (e) {
       console.error(`Could not schedule message ${messageId}: ${String(e)}`);
+    }
+  }
+
+  async enqueueBulkJob(jobId: string): Promise<void> {
+    if (!this.enabled) return;
+    if (this.connection.status !== "ready" && this.connection.status !== "connecting") {
+      this.connection.connect().catch(() => {});
+    }
+    try {
+      await this.bulkQueue.add("fanout", { jobId }, { attempts: 3, backoff: { type: "exponential", delay: 5000 } });
+    } catch (e) {
+      console.error(`Could not enqueue bulk job ${jobId}: ${String(e)}`);
+    }
+  }
+
+  /** A SCHEDULED campaign: a delayed start job (up to 30 days ahead). */
+  async enqueueBulkJobStart(jobId: string, when: Date): Promise<void> {
+    if (!this.enabled) return;
+    if (this.connection.status !== "ready" && this.connection.status !== "connecting") {
+      this.connection.connect().catch(() => {});
+    }
+    const delay = Math.max(0, when.getTime() - Date.now());
+    try {
+      await this.bulkQueue.add("fanout", { jobId }, { delay, attempts: 3, backoff: { type: "exponential", delay: 5000 } });
+    } catch (e) {
+      console.error(`Could not schedule bulk job ${jobId}: ${String(e)}`);
     }
   }
 

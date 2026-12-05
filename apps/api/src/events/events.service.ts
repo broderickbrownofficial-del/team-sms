@@ -47,6 +47,14 @@ export class EventsService {
     await this.emit(workspaceId, "conversation:updated", { conversationId });
   }
 
+  async emitBulkProgress(workspaceId: string, data: { jobId: string; sent: number; total: number; status: string }): Promise<void> {
+    await this.emit(workspaceId, "bulk:progress", data);
+  }
+
+  async emitBulkDone(workspaceId: string, data: { jobId: string; summary: unknown }): Promise<void> {
+    await this.emit(workspaceId, "bulk:done", data);
+  }
+
   /** Socket payloads reach here from the gateway's redis subscriber. */
   async userForSocket(token: string | undefined) {
     const session = token

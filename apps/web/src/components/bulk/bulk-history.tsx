@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { BulkJob } from "@sms/shared";
-import { getApiClient } from "@/lib/api/client";
+import { getClient } from "@/lib/api/client";
 import { DataTable } from "@sms/ui";
 import { Badge } from "@sms/ui";
 
@@ -10,7 +10,7 @@ export function BulkHistory({ onOpen }: { onOpen?: (id: string) => void }) {
   const [jobs, setJobs] = useState<BulkJob[]>([]);
 
   useEffect(() => {
-    getApiClient()
+    getClient("bulk")
       .listBulkJobs()
       .then(setJobs)
       .catch(() => {});

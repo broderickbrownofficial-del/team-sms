@@ -6,7 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, Download, Pause, Play, Square } from "lucide-react";
 import { useMotionPrefs } from "@sms/ui";
 import type { BulkJob, BulkJobRecipient, Contact } from "@sms/shared";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getClient } from "@/lib/api/client";
 import { downloadCsv, toCsv } from "@sms/ui/import-file";
 import { Badge } from "@sms/ui";
 import { Button } from "@sms/ui";
@@ -38,12 +38,12 @@ export function CampaignDetail({ id, onBack }: { id?: string; onBack?: () => voi
 
   const load = useCallback(async () => {
     try {
-      const data = await getApiClient().getBulkJob(jobId);
+      const data = await getClient("bulk").getBulkJob(jobId);
       if (data) {
         setJob(data.job);
         setRecipients(data.recipients);
         if (data.recipients.length && data.recipients.some((r) => r.contactId)) {
-          const res = await getApiClient().listContacts();
+          const res = await getClient("bulk").listContacts();
           setNames(new Map(res.items.map((c: Contact) => [c.id, `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.phone])));
         }
       }
@@ -55,7 +55,7 @@ export function CampaignDetail({ id, onBack }: { id?: string; onBack?: () => voi
   useEffect(() => {
     void load();
     // Live progress: mock status events + a polling fallback.
-    const off = getApiClient().onIncoming((e) => {
+    const off = getClient("bulk").onIncoming((e) => {
       if (e.type === "status" && e.conversationId === jobId) void load();
     });
     const poll = setInterval(() => void load(), 2000);
@@ -107,12 +107,12 @@ export function CampaignDetail({ id, onBack }: { id?: string; onBack?: () => voi
         </Badge>
         <span className="ml-auto flex items-center gap-2">
           {running ? (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => action(() => getApiClient().pauseBulkJob(jobId), "Campaign paused.")}>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => action(() => getClient("bulk").pauseBulkJob(jobId), "Campaign paused.")}>
               <Pause size={13} /> Pause
             </Button>
           ) : null}
           {job.status === "PAUSED" || job.status === "SCHEDULED" ? (
-            <Button variant="primary" size="sm" disabled={busy} onClick={() => action(() => getApiClient().resumeBulkJob(jobId), "Campaign running.")}>
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => action(() => getClient("bulk").resumeBulkJob(jobId), "Campaign running.")}>
               <Play size={13} /> {job.status === "SCHEDULED" ? "Run now" : "Resume"}
             </Button>
           ) : null}
@@ -178,7 +178,7 @@ export function CampaignDetail({ id, onBack }: { id?: string; onBack?: () => voi
         danger
         busy={busy}
         onClose={() => setConfirm(null)}
-        onConfirm={() => action(() => getApiClient().cancelBulkJob(jobId), "Campaign cancelled.").then(() => setConfirm(null))}
+        onConfirm={() => action(() => getClient("bulk").cancelBulkJob(jobId), "Campaign cancelled.").then(() => setConfirm(null))}
       />
     </section>
   );

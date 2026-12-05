@@ -1,10 +1,11 @@
 import "dotenv/config";
-import { Job, Worker } from "bullmq";
+import { Job, Queue, Worker } from "bullmq";
 import IORedis from "ioredis";
 import { QUEUES, type BulkJobData, type OutboundJobData } from "@sms/shared";
 import { processWebhookEvent } from "./process-webhook";
 import { processImportJob } from "./process-import";
 import { sendOutboundMessage } from "./send-outbound";
+import { processBulkJobChunk, resumeInterruptedBulkJobs } from "./process-bulk";
 
 /**
  * Background worker in its own container, so bulk sends survive restarts and
@@ -17,6 +18,7 @@ import { sendOutboundMessage } from "./send-outbound";
 
 const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
 const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
+const bulkQueue = new Queue(QUEUES.bulk, { connection });
 
 function log(queue: string, job: Job): void {
   console.log(`[${new Date().toISOString()}] ${queue} job ${job.id} received:`, job.data);
@@ -53,11 +55,28 @@ new Worker<BulkJobData>(
   QUEUES.bulk,
   async (job) => {
     log(QUEUES.bulk, job);
-    // Step 8: iterate recipients, respect throttle + quiet hours, update
-    // per-recipient status, support pause/resume/cancel from the API.
+    await processBulkJobChunk(job.data.jobId);
   },
   { connection },
 );
+
+// Jobs survive restarts: resume RUNNING + due-SCHEDULED campaigns at boot.
+resumeInterruptedBulkJobs().catch((e) => console.error("resume failed:", e));
+
+// Continuations (chunk re-enqueues + window waits) ride a tiny relay channel
+// on its OWN connection — a subscribed connection can't run BullMQ's blocking commands.
+const continuationSub = new IORedis(redisUrl, { maxRetriesPerRequest: null });
+continuationSub.subscribe("bulk-continue");
+continuationSub.on("message", (_channel: string, message: string) => {
+  try {
+    const { jobId, delay } = JSON.parse(message) as { jobId: string; delay: number };
+    setTimeout(() => {
+      void bulkQueue.add("fanout", { jobId }, { attempts: 3 }).catch(() => {});
+    }, delay);
+  } catch {
+    /* ignore */
+  }
+});
 
 console.log("Worker connected to", redisUrl);
 console.log("Queues: webhook-events,", Object.values(QUEUES).join(", "));

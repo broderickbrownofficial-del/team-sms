@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Paperclip, Save, Sparkles, X } from "lucide-react";
 import type { ContactList, Segment, Template, Workspace } from "@sms/shared";
 import { analyzeSms, normalizePhone } from "@sms/shared";
-import { ApiError, getApiClient, type BulkPreview } from "@/lib/api/client";
+import { ApiError, getClient, type BulkPreview } from "@/lib/api/client";
 import { parseSheet, type ParsedSheet } from "@sms/ui/import-file";
 import { hasPlaceholder } from "@sms/shared";
 import { Button } from "@sms/ui";
@@ -152,7 +152,7 @@ export function BulkWizard({
           : pickKind === "list"
             ? { kind: "list" as const, listId: pickId }
             : { kind: "segment" as const, segmentId: pickId };
-      setPreview(await getApiClient().previewBulkJob({ source, duplicatesAllowed }));
+      setPreview(await getClient("bulk").previewBulkJob({ source, duplicatesAllowed }));
       setStep(5);
     } catch (e) {
       toast("error", e instanceof ApiError ? e.message : "Could not build the preview.");
@@ -163,7 +163,7 @@ export function BulkWizard({
 
   async function sendTest() {
     try {
-      await getApiClient().sendBulkTest({ body, to: testPhone, mediaUrls: media ? [media.url] : [] });
+      await getClient("bulk").sendBulkTest({ body, to: testPhone, mediaUrls: media ? [media.url] : [] });
       setTestSent(true);
       toast("success", `Test message sent to ${testPhone}.`);
     } catch (e) {
@@ -175,7 +175,7 @@ export function BulkWizard({
     if (!preview) return;
     setStarting(true);
     try {
-      const job = await getApiClient().createBulkJob({
+      const job = await getClient("bulk").createBulkJob({
         via,
         body,
         mediaUrls: media ? [media.url] : [],
@@ -317,7 +317,7 @@ export function BulkWizard({
                     disabled={!templateTitle.trim() || !body.trim()}
                     onClick={async () => {
                       try {
-                        await getApiClient().createTemplate({ title: templateTitle, body });
+                        await getClient("bulk").createTemplate({ title: templateTitle, body });
                         toast("success", "Template saved.");
                         setSavingTemplate(false);
                         setTemplateTitle("");
