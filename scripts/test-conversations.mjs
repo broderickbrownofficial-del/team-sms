@@ -104,6 +104,8 @@ async function main() {
   const okA = await readyA.then(() => true).catch(() => false);
   const okB = await readyB.then(() => true).catch(() => false);
   check("both sockets connect", okA && okB);
+  const healthNow = await call("/api/health");
+  console.log(`DEBUG health.sockets=${healthNow.json?.sockets} (want 2)`);
 
   const eventA = waitForEvent(socketA, "message:new");
   const eventB = waitForEvent(socketB, "message:new");

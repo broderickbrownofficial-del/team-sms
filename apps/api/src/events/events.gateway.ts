@@ -67,6 +67,10 @@ export class EventsGateway {
     });
   }
 
+  clientCount(): number {
+    return this.server?.engine.clientsCount ?? 0;
+  }
+
   async close() {
     await this.subscriber?.quit().catch(() => {});
   }
