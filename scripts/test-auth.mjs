@@ -45,7 +45,7 @@ async function login(email, password) {
 
 async function main() {
   // 0. the API is up
-  const health = await call("/health");
+  const health = await call("/api/health");
   check("api is up", health.status === 200 && health.json?.ok === true, JSON.stringify(health.json));
 
   // 1. an UNINVITED email cannot log in — password or Google — generic 401

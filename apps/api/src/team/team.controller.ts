@@ -31,7 +31,7 @@ function httpError(status: number, message: string): never {
 }
 
 @UseGuards(SessionGuard)
-@Controller("api/v1")
+@Controller("v1")
 export class TeamController {
   constructor(
     private readonly prisma: PrismaService,

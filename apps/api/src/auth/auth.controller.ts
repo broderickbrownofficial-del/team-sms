@@ -4,7 +4,7 @@ import { AuditService } from "./audit.service";
 import { AuthService, SESSION_COOKIE } from "./auth.service";
 import { RequestWithUser, SessionGuard } from "./session.guard";
 
-@Controller("api/v1")
+@Controller("v1")
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
