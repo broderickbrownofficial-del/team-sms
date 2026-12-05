@@ -236,6 +236,11 @@ jobs:
           pnpm --filter @sms/api exec prisma migrate deploy
           pnpm --filter @sms/api exec prisma db seed
 
+      - name: Create the Owner
+        env:
+          DATABASE_URL: postgresql://sms:sms@localhost:5432/sms
+        run: pnpm --filter @sms/api exec tsx src/scripts/create-owner.ts --email owner@example.com --name "Owner" --password password123
+
       - name: Build the API + worker
         run: |
           pnpm --filter @sms/api exec nest build

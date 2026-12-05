@@ -14,6 +14,9 @@ async function bootstrap() {
   const origins = (process.env.WEB_URL ?? "http://localhost:3000,http://localhost:3016").split(",").map((o) => o.trim());
   app.enableCors({ origin: origins, credentials: true });
   app.use(cookieParser());
+  // Contact-import sheets ride in the request body (50k+ rows).
+  const json = await import("express").then((m) => m.json);
+  app.use(json({ limit: "64mb" }));
   app.enableShutdownHooks();
   const port = Number(process.env.API_PORT ?? 3000);
   await app.listen(port, "0.0.0.0");
