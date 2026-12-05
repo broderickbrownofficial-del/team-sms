@@ -156,6 +156,10 @@ async function main() {
     return null;
   };
 
+  // a normal inbound first — the keyword number gets a thread like a real contact
+  const helloStatus = await signedInbound({ MessageSid: `SM_HELLO_${Date.now()}`, From: keywordPhone, To: "+15550100999", Body: "Hi, quick question" });
+  check("inbound webhook accepted", helloStatus === 200, `got ${helloStatus}`);
+  await new Promise((r) => setTimeout(r, 2500));
   const stopStatus = await signedInbound({ MessageSid: `SM_STOP_${Date.now()}`, From: keywordPhone, To: "+15550100999", Body: "STOP" });
   check("STOP webhook accepted", stopStatus === 200, `got ${stopStatus}`);
   const optRow = await poll(
