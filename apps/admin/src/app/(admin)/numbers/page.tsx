@@ -59,12 +59,11 @@ export default function NumbersPage() {
             </thead>
             <tbody>
               {rows.length === 0 ? (
-                <tr><td colSpan={10} className="px-3 py-8 text-center text-text-muted">No numbers.</td></tr>
+                <tr><td colSpan={9} className="px-3 py-8 text-center text-text-muted">No numbers.</td></tr>
               ) : (
                 rows.map((n) => (
                   <tr key={n.workspaceId} className="border-b border-border-2 last:border-0 hover:bg-cloud-grey">
                     <td className="px-3 py-2 font-medium">{n.name}</td>
-                    <td className="px-3 py-2 font-mono text-[12px]">{n.number}</td>
                     <td className="px-3 py-2"><Badge variant={n.status === "ACTIVE" ? "blue" : "warning"}>{n.status.toLowerCase()}</Badge></td>
                     <td className="px-3 py-2"><Badge variant={n.registrationStatus === "VERIFIED" ? "blue" : "warning"}>{n.registrationStatus.toLowerCase()}</Badge></td>
                     <td className="px-3 py-2 text-right font-mono">{n.sent}</td>

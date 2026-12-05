@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import type { ContactList, Segment, Template } from "@sms/shared";
-import { getApiClient, takeStashedPath, siteBase as sb } from "@/lib/api/client";
+import { getApiClient, siteBase as sb } from "@/lib/api/client";
+import { useRouteId, writeRouteId } from "@/lib/route";
 import { Tabs } from "@sms/ui";
 import { useWorkspace } from "@/components/shell/workspace-context";
 import { BulkWizard } from "@/components/bulk/bulk-wizard";
@@ -11,8 +11,8 @@ import { BulkHistory } from "@/components/bulk/bulk-history";
 import { CampaignDetail } from "@/components/bulk/campaign-detail";
 
 export function BulkMessagingView() {
-  const params = useParams();
-  const routeId = Array.isArray(params?.id) ? params.id[0] : (params?.id as string | undefined);
+  // Pages mode: /bulk/?j=<id> — normal app: /bulk/<id>.
+  const routeId = useRouteId("j", undefined);
   const { workspace } = useWorkspace();
   const [tab, setTab] = useState("new");
   const [lists, setLists] = useState<ContactList[]>([]);
@@ -26,22 +26,9 @@ export function BulkMessagingView() {
     getApiClient().listTemplates().then(setTemplates).catch(() => {});
   }, []);
 
-  // Static-hosting deep links: the 404 stub stashes /bulk/<id> — render the
-  // detail in place (never router-navigate to an un-prerendered URL).
+  // The URL stays addressable (refresh + back/forward work).
   useEffect(() => {
-    if (routeId) {
-      setDetailId(routeId);
-      return;
-    }
-    const stash = takeStashedPath("/bulk/");
-    if (stash) {
-      const id = stash.split("/")[2];
-      if (id) {
-        setDetailId(id);
-        const siteBase = sb();
-        window.history.replaceState(null, "", `${siteBase}/bulk/${id}/`);
-      }
-    }
+    setDetailId(routeId ?? null);
   }, [routeId]);
 
   if (detailId) {
@@ -50,8 +37,7 @@ export function BulkMessagingView() {
         id={detailId}
         onBack={() => {
           setDetailId(null);
-          const siteBase = sb();
-          window.history.replaceState(null, "", `${siteBase}/bulk/`);
+          writeRouteId("j", null, `${sb()}/bulk`, "replace");
         }}
       />
     );
@@ -81,8 +67,7 @@ export function BulkMessagingView() {
         <BulkHistory
           onOpen={(id) => {
             setDetailId(id);
-            const siteBase = sb();
-            window.history.pushState(null, "", `${siteBase}/bulk/${id}/`);
+            writeRouteId("j", id, `${sb()}/bulk`);
           }}
         />
       ) : null}

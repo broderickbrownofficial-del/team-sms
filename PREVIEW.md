@@ -34,6 +34,11 @@ GitHub Actions publishes it on every push to `main` (see `.github/workflows/page
 - One-time setup: done — Pages source is set to **GitHub Actions**; every push to `main` republishes it.
 - URL: **https://broderickbrownofficial-del.github.io/team-sms/**
 - The Pages build is a PREVIEW ONLY: static export, mock client with data saved in each tester's browser localStorage (a "Reset preview data" item in the user menu clears it), a "Preview — test data only, nothing is sent" banner on every page, FakeProvider only. The normal build and production config are unchanged.
+- **Routing in pages mode**: every route is ONE real prerendered HTML file and ids travel in the QUERY STRING —
+  `/inbox/?c=<id>`, `/contacts/lists/?l=<id>`, `/contacts/segments/?s=<id>`, `/bulk/?j=<id>`, `/channels/?ch=<id>` —
+  so there are no deep-path 404s, no redirect stubs and no interstitial loops (the 404.html trick is gone).
+  `/` decides once from the stored session and navigates exactly once: signed in → `/inbox/`, signed out → `/login/`.
+  The normal app keeps path ids (`/inbox/<id>`). Pages-mode redirects log to the console as `[pages] redirect: …`.
 
 ## Ports in development
 

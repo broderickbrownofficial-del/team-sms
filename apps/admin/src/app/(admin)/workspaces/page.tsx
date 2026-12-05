@@ -26,7 +26,7 @@ interface MembershipRow {
 export default function WorkspacesPage() {
   const toast = useToast();
   const [role, setRole] = useState<string | null>(null);
-  const [workspaces, setWorkspaces] = useState<Array<Workspace & { unreadCount: number }>>([]);
+  const [workspaces, setWorkspaces] = useState<Array<Omit<Workspace, "number"> & { unreadCount?: number }>>([]);
   const [memberships, setMemberships] = useState<MembershipRow[]>([]);
   const [messages30, setMessages30] = useState<Record<string, number>>({});
   const [creating, setCreating] = useState(false);
@@ -42,8 +42,9 @@ export default function WorkspacesPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
+    // Counts only — no sending numbers in the admin panel.
     getApiClient()
-      .listWorkspaces()
+      .listWorkspacesAdmin()
       .then(setWorkspaces)
       .catch(() => {});
     getApiClient()
@@ -110,7 +111,7 @@ export default function WorkspacesPage() {
               <header className="flex flex-wrap items-center gap-3 border-b border-border-1 px-4 py-3">
                 <div>
                   <p className="text-[14px] font-medium">{w.name}</p>
-                  <p className="font-mono text-[12px] text-text-muted">{w.number}</p>
+                  <p className="text-[12px] text-text-muted">1 sending number · private to its members</p>
                 </div>
                 <Badge variant="blue">{w.provider.toLowerCase()}</Badge>
                 <Badge variant={w.registrationStatus === "VERIFIED" ? "blue" : "warning"}>{w.registrationStatus.toLowerCase()}</Badge>
@@ -120,10 +121,10 @@ export default function WorkspacesPage() {
                 </span>
               </header>
               <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-                <Button variant="secondary" size="sm" onClick={() => { setBulkEdit(w); setBulkSid(w.bulkService ?? ""); }}>
+                <Button variant="secondary" size="sm" onClick={() => { setBulkEdit(w as Workspace); setBulkSid((w as Workspace).bulkService ?? ""); }}>
                   {w.bulkService ? "Change bulk service" : "Connect bulk service"}
                 </Button>
-                <Button variant="secondary" size="sm" onClick={() => setMemberEdit(w)}>
+                <Button variant="secondary" size="sm" onClick={() => setMemberEdit(w as Workspace)}>
                   Add / remove members
                 </Button>
               </div>

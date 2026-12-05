@@ -4,6 +4,7 @@ import { Fragment, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ToastProvider, AppEntryOverlay } from "@sms/ui";
+import { PAGES_MODE, logRedirect } from "@/lib/route";
 import { WorkspaceProvider, useWorkspace } from "@/components/shell/workspace-context";
 import { MeProvider, useMe } from "@/components/shell/me-context";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -59,6 +60,12 @@ function Guard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!loading && me === null) {
       const bp = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+      if (PAGES_MODE) {
+        // Pages mode: one hard navigation to the real /login/ page.
+        logRedirect("signed out", `${bp}/login/`);
+        window.location.replace(`${bp}/login/`);
+        return;
+      }
       router.replace(`${bp}/login`);
     }
   }, [me, loading, router]);

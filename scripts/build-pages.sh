@@ -13,25 +13,24 @@ pnpm --filter @sms/shared build
 pnpm --filter @sms/mock typecheck
 
 echo "▸ web (team app) → /${REPO_NAME}/"
-# Pages mode: deep paths come from the 404 fallback + client router, so the
-# catch-alls prerender the base path only.
-for f in apps/web/src/app/\(app\)/inbox/\[\[...id\]\]/page.tsx \
-         apps/web/src/app/\(app\)/archive/\[\[...id\]\]/page.tsx \
-         apps/web/src/app/\(app\)/trash/\[\[...id\]\]/page.tsx \
-         apps/web/src/app/\(app\)/contacts/\[\[...path\]\]/page.tsx; do
-  sed -i 's|export function generateStaticParams|export const dynamicParams = false;\nexport function generateStaticParams|' "$f"
-done
-pnpm --filter @sms/web build
-for f in apps/web/src/app/\(app\)/inbox/\[\[...id\]\]/page.tsx \
-         apps/web/src/app/\(app\)/archive/\[\[...id\]\]/page.tsx \
-         apps/web/src/app/\(app\)/trash/\[\[...id\]\]/page.tsx \
-         apps/web/src/app/\(app\)/contacts/\[\[...path\]\]/page.tsx; do
-  sed -i 's|export const dynamicParams = false;\n||' "$f"
-  sed -i '/^export const dynamicParams = false;$/d' "$f"
-done
+# Static config swap (env-ternary configs get cached by jiti and silently
+# keep the previous mode). Deep paths are gone in pages mode — ids travel in
+# the query string — so the catch-alls only prerender their base paths.
+cd apps/web
+# jiti caches the transformed config — purge it so the pages config is always used fresh
+rm -rf node_modules/.cache ../../node_modules/.cache
+mv next.config.ts next.config.prod.ts
+restore_web_cfg() { mv next.config.prod.ts next.config.ts; }
+trap restore_web_cfg EXIT
+cp next.config.pages.ts next.config.ts
+pnpm exec next build
+restore_web_cfg
+trap - EXIT
+cd ../..
 
 echo "▸ admin panel → /${REPO_NAME}/admin/"
 cd apps/admin
+rm -rf node_modules/.cache ../../node_modules/.cache
 mv next.config.ts next.config.prod.ts
 restore_cfg() { mv next.config.prod.ts next.config.ts; }
 trap restore_cfg EXIT
@@ -44,31 +43,21 @@ cd ../..
 echo "▸ combine into site-out/"
 rm -rf site-out
 mkdir -p site-out/admin
-cp -r apps/web/out/* site-out/
-cp -r apps/admin/out/* site-out/admin/
-# Deep links (/inbox/<id>, /bulk/<id>, …) on static hosting: GitHub Pages
-# serves this stub ONCE — it stashes the full path and forwards to the
-# nearest prerendered ancestor (the route's own segment root); that page
-# consumes the stash IN PLACE (no router navigation to un-prerendered URLs).
+# With distDir=.next-pages the export lands inside that distDir.
+cp -r apps/web/.next-pages/* site-out/
+cp -r apps/admin/.next-pages/* site-out/admin/
+# Deep paths no longer exist in pages mode (ids travel in the query string),
+# so 404.html is a plain page — no redirects, no loops.
 cat > site-out/404.html <<HTML
-<!doctype html><meta charset="utf-8"><script>
-(function(){
-  var base = "/${REPO_NAME}";
-  var segs = ["inbox","archive","trash","contacts","bulk","channels","calls","chat","auto-actions","follow-ups","login","accept-invite","settings","templates","admin","dev"];
-  var p = location.pathname;
-  // Never stash our own page (this file can be re-served by the router).
-  if (p.indexOf(base) !== 0 || p.indexOf("404.html") !== -1) { location.replace(base + "/"); return; }
-  var rest = p.slice(base.length);
-  var seg = rest.split("/")[1];
-  var ancestor = base + "/";
-  for (var i = 0; i < segs.length; i++) {
-    if (seg === segs[i]) { ancestor = base + "/" + seg + "/"; break; }
-  }
-  try { sessionStorage.setItem("__ghp", rest + location.search); } catch (e) {}
-  location.replace(ancestor);
-})();
-</script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page not found</title>
+<style>body{font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;background:#f1f4f8;color:#0b1220;margin:0}div{text-align:center;padding:2rem;border:1px solid #d7dee8;border-radius:16px;background:#fff}</style>
+</head><body><div><h1>Page not found</h1><p>This preview only serves the routes linked in the app.</p><p><a href="/${REPO_NAME}/">Open the app</a></p></div></body></html>
 HTML
 touch site-out/.nojekyll
+
+# The pages build clobbers apps/*/.next — restore the normal preview builds.
+echo "▸ restore normal builds (next start previews)"
+pnpm --filter @sms/web exec next build 2>&1 | tail -1 >/dev/null
+pnpm --filter @sms/admin exec next build 2>&1 | tail -1 >/dev/null
 
 echo "✓ site-out/ ready — preview with: npx serve site-out"

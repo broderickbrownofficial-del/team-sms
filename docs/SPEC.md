@@ -326,13 +326,21 @@ Before Prompt 0: create an empty private GitHub repository, and export this doc 
 
 A Workspace is one business account with exactly ONE sending phone number, named like "877-691-4284 Textla HQ".
 
+- **One login, one workspace. Every user account belongs to exactly ONE workspace.** Nobody — not even the Owner or
+  Admins — can see or open another workspace's inbox, conversations, contacts, lists, templates or campaigns. All access
+  is filtered by the signed-in user's workspace on the server (and in the mock client): records from another workspace
+  return 403.
 - Optional: one bulk Messaging Service per workspace, used ONLY by Bulk messaging.
-- Conversations, contacts, lists, segments, templates, campaigns, follow-ups, notes and internal chat all belong to one workspace. Nothing is shared.
-- Members are added per workspace with a role in that workspace. The Owner sees all workspaces. Admins and Agents see only workspaces they were added to.
-- Top bar: workspace switcher showing name + number + unread count; hidden when the user has only one workspace. Switching reloads everything for that workspace and is remembered.
-- Inbox, Archive and Trash show only the current workspace's conversations (no channel filter).
+- Conversations, contacts, lists, segments, templates, campaigns, follow-ups, notes and internal chat all belong to one
+  workspace. Nothing is shared.
+- **No workspace switcher.** The top bar shows only the signed-in workspace's name and number.
+- Inbox, Archive and Trash show only the signed-in workspace's conversations (no channel filter).
 - Compose shows "From: <workspace number>" read-only. The Messaging Service never appears in Compose or inbox replies.
-- Contacts, lists, segments, templates, imported sheets and uploaded files belong to the current workspace only. The same phone number in two workspaces is two separate contacts. Search and exports cover the current workspace only.
-- Settings › Number & bulk service (Owner or that workspace's Admin): number, provider, status; "Connect number" form (Twilio / Telnyx / SignalHouse) and optional "Connect bulk service". UI first.
-- Workspace management (creating workspaces, managing members) lives in the separate admin panel (F8b).
+- Contacts, lists, segments, templates, imported sheets and uploaded files belong to the signed-in workspace only. The
+  same phone number in two workspaces is two separate contacts. Search and exports cover the current workspace only.
+- Settings › Number & bulk service (Owner or that workspace's Admin): number, provider, status; "Connect number" form
+  (Twilio / Telnyx / SignalHouse) and optional "Connect bulk service". UI first.
+- Workspace management lives in the separate admin panel (F8b): the Owner/Admin can create workspaces and invite logins
+  into them, and see COUNTS ONLY — totals, charts and tables by workspace and by member. The admin panel never shows
+  message text, conversation lists, contact names or phone numbers.
 - The mock client enforces access: a member of workspace A gets 403 for workspace B.

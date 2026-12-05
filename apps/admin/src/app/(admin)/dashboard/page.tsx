@@ -51,7 +51,6 @@ export default function DashboardPage() {
     if (!stats) return;
     const rows = stats.numbers.map((n) => ({
       workspace: n.name,
-      number: n.number,
       status: n.status,
       registration: n.registrationStatus,
       sent: n.sent,
@@ -214,7 +213,6 @@ export default function DashboardPage() {
                       transition={{ duration: 0.25, delay: animate && i < 20 ? i * 0.03 : 0 }}
                     >
                       <td className="px-3 py-2 font-medium">{n.name}</td>
-                      <td className="px-3 py-2 font-mono text-[12px]">{n.number}</td>
                       <td className="px-3 py-2"><Badge variant={n.status === "ACTIVE" ? "blue" : "warning"}>{n.status.toLowerCase()}</Badge></td>
                       <td className="px-3 py-2"><Badge variant={n.registrationStatus === "VERIFIED" ? "blue" : "warning"}>{n.registrationStatus.toLowerCase()}</Badge></td>
                       <td className="px-3 py-2 text-right font-mono">{n.sent}</td>
@@ -277,19 +275,17 @@ export default function DashboardPage() {
             </p>
           </section>
 
-          {/* Recent opt-outs */}
+          {/* Opt-out counts — never the contacts themselves */}
           <section className="rounded-bubble border border-border-1 bg-panel p-4">
-            <h2 className="mb-3 text-[13px] font-semibold">Recent opt-outs</h2>
-            {stats.recentOptOuts.length === 0 ? (
-              <p className="text-[12px] text-text-muted">No opt-outs in this range.</p>
+            <h2 className="mb-3 text-[13px] font-semibold">Opt-outs by workspace</h2>
+            {stats.optOutsByWorkspace.length === 0 ? (
+              <p className="text-[12px] text-text-muted">No workspaces yet.</p>
             ) : (
               <div className="flex flex-col">
-                {stats.recentOptOuts.map((o, i) => (
-                  <div key={`${o.contactId}-${i}`} className="flex flex-wrap items-center gap-3 border-b border-border-2 py-2 text-[13px] last:border-0">
-                    <span className="font-mono text-[12px]">{o.phone}</span>
-                    <Badge variant="error">replied {o.repliedText}</Badge>
-                    <span className="text-text-muted">via {stats.numbers.find((n) => n.workspaceId === o.workspaceId)?.name ?? "workspace"}</span>
-                    <span className="ml-auto font-mono text-[11px] text-text-muted">{new Date(o.at).toLocaleString()}</span>
+                {stats.optOutsByWorkspace.map((o) => (
+                  <div key={o.workspaceId} className="flex items-center gap-3 border-b border-border-2 py-2 text-[13px] last:border-0">
+                    <span className="font-medium">{o.name}</span>
+                    <span className="ml-auto font-mono text-[13px]">{o.count.toLocaleString()}</span>
                   </div>
                 ))}
               </div>

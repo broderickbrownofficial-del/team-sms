@@ -161,6 +161,7 @@ function Row({
       <span className="flex shrink-0 flex-col items-end gap-1">
         <span className="font-mono text-[10px] text-text-muted">{relative(c.lastMessageAt)}</span>
         {unread ? (
+          // Unread: a blue dot next to the bold name — no highlight background.
           <motion.span
             key={c.unreadCount}
             initial={animate ? { scale: 0.8 } : false}
@@ -168,9 +169,10 @@ function Row({
             transition={{ type: "spring", stiffness: 500, damping: 26 }}
             className="size-2 rounded-full bg-electric-blue"
           />
-        ) : (
-          <Check size={11} className="text-text-muted" />
-        )}
+        ) : c.lastMessageDirection === "OUTBOUND" && (c.lastMessageStatus ?? "DELIVERED") !== "FAILED" ? (
+          // Delivered tick for the last outgoing message.
+          <Check size={11} className="text-text-muted" aria-label="Sent" />
+        ) : null}
       </span>
     </motion.button>
   );

@@ -156,6 +156,14 @@ export function SplitAuthCard({ initialMode = "signin", initialToken = "" }: { i
     try {
       await getApiClient().verifySignInCode(email, code);
       const next = new URLSearchParams(window.location.search).get("next") ?? "";
+      const bp = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+      if (process.env.NEXT_PUBLIC_PREVIEW_PAGES === "1") {
+        // Pages mode: one hard navigation to a real prerendered page — done.
+        const dest = next.startsWith("/") ? next : "/inbox/";
+        console.debug(`[pages] redirect: signed in → ${dest}`);
+        window.location.replace(`${bp}${dest}${dest.endsWith("/") ? "" : "/"}`);
+        return;
+      }
       // The router prefixes the site base automatically.
       router.replace(next.startsWith("/") ? next : "/inbox");
     } catch (err) {

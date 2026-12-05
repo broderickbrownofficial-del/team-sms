@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, Plus, ShieldX } from "lucide-react";
 import type { Channel } from "@sms/shared";
-import { ApiError, getApiClient, takeStashedPath, siteBase as sb } from "@/lib/api/client";
+import { ApiError, getApiClient, siteBase as sb } from "@/lib/api/client";
+import { useRouteId, writeRouteId } from "@/lib/route";
 import { ChannelDetail } from "./[id]/detail";
 import { Button } from "@sms/ui";
 import { EmptyState } from "@sms/ui";
@@ -18,20 +19,13 @@ const TYPE_LABELS: Record<Channel["type"], string> = {
 export default function ChannelsPage() {
   const [channels, setChannels] = useState<Channel[] | null>(null);
   const [denied, setDenied] = useState(false);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  // Pages mode: /channels/?ch=<id> — normal app: /channels/<id>.
+  const routeId = useRouteId("ch", undefined);
+  const [detailId, setDetailId] = useState<string | null>(routeId ?? null);
 
   useEffect(() => {
-    // Static-hosting deep links: the 404 stub stashes /channels/<id>.
-    const stash = takeStashedPath("/channels/");
-    if (stash) {
-      const id = stash.split("/")[2];
-      if (id) {
-        setDetailId(id);
-        const siteBase = sb();
-        window.history.replaceState(null, "", `${siteBase}/channels/${id}/`);
-      }
-    }
-  }, []);
+    setDetailId(routeId ?? null);
+  }, [routeId]);
 
   useEffect(() => {
     getApiClient()
@@ -41,7 +35,15 @@ export default function ChannelsPage() {
   }, []);
 
   if (detailId) {
-    return <ChannelDetail id={detailId} onBack={() => setDetailId(null)} />;
+    return (
+      <ChannelDetail
+        id={detailId}
+        onBack={() => {
+          setDetailId(null);
+          writeRouteId("ch", null, `${sb()}/channels`, "replace");
+        }}
+      />
+    );
   }
 
   if (denied) {
@@ -82,7 +84,10 @@ export default function ChannelsPage() {
             <button
               key={c.id}
               type="button"
-              onClick={() => setDetailId(c.id)}
+              onClick={() => {
+                setDetailId(c.id);
+                writeRouteId("ch", c.id, `${sb()}/channels`);
+              }}
               className="flex w-full items-center gap-3 border-b border-border-2 px-4 py-3 text-left transition-colors last:border-0 hover:bg-cloud-grey"
             >
               <span className={`size-2.5 shrink-0 rounded-full ${c.kind === "NUMBER" ? "bg-blue-strong" : "bg-electric-blue"}`} />

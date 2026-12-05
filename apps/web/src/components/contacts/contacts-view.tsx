@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Download, FolderPlus, Import, ListPlus, Ban, CircleCheck, MoreHorizontal } from "lucide-react";
 import type { Contact, ContactList, Segment } from "@sms/shared";
-import { ApiError, getApiClient, takeStashedPath, siteBase as sb } from "@/lib/api/client";
+import { ApiError, getApiClient, siteBase as sb } from "@/lib/api/client";
+import { PAGES_MODE, useRouteId, writeRouteId } from "@/lib/route";
 import { downloadCsv, toCsv } from "@sms/ui/import-file";
 import { Badge } from "@sms/ui";
 import { Button } from "@sms/ui";
@@ -23,11 +24,10 @@ import { SegmentBuilder } from "./segment-builder";
 export function ContactsView() {
   const toast = useToast();
   const router = useRouter();
-  const params = useParams();
-  // /contacts/lists/<listId> — every view has its own URL.
-  const path = Array.isArray(params.path) ? params.path : [];
-  const urlListId = path[0] === "lists" ? path[1] : null;
-  const urlSegmentId = path[0] === "segments" ? path[1] : null;
+  // Pages mode: /contacts/lists/?l=<id> and /contacts/segments/?s=<id> —
+  // normal app: /contacts/lists/<listId>. Every view has its own URL.
+  const urlListId = useRouteId("l", undefined);
+  const urlSegmentId = useRouteId("s", undefined);
   const [sideTab, setSideTab] = useState(urlSegmentId ? "segments" : "lists");
   const [lists, setLists] = useState<ContactList[]>([]);
   const [segments, setSegments] = useState<Segment[]>([]);
@@ -58,29 +58,6 @@ export function ContactsView() {
   }, []);
 
   useEffect(load, [load]);
-
-  // Static-hosting deep links: the 404 stub stashes /contacts/lists|segments/<id>.
-  useEffect(() => {
-    const stash = takeStashedPath("/contacts/");
-    if (!stash) return;
-    const [, , kind, id] = stash.split("/");
-    if (!id) return;
-    if (kind === "lists") {
-      setSideTab("lists");
-      setActiveSegment(null);
-      setActiveList(id);
-    } else if (kind === "segments") {
-      setSideTab("segments");
-      setActiveList(null);
-      getApiClient()
-        .listSegments()
-        .then((segs) => setActiveSegment(segs.find((s) => s.id === id) ?? null))
-        .catch(() => {});
-    }
-    const siteBase = sb();
-    window.history.replaceState(null, "", `${siteBase}/contacts/${kind}/${id}/`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Selection follows the URL.
   useEffect(() => {
@@ -163,7 +140,8 @@ export function ContactsView() {
           onClick={() => {
             setActiveList(null);
             setActiveSegment(null);
-            router.push("/contacts", { scroll: false });
+            writeRouteId("l", null, `${sb()}/contacts`);
+            writeRouteId("s", null, `${sb()}/contacts`);
           }}
         >
           All contacts <span className="ml-1 font-mono text-[11px] text-text-muted">{contacts.length}</span>
@@ -181,7 +159,7 @@ export function ContactsView() {
                 onClick={() => {
                   setActiveList(l.id);
                   setActiveSegment(null);
-                  router.push(`/contacts/lists/${l.id}`, { scroll: false });
+                  writeRouteId("l", l.id, `${sb()}/contacts/lists`);
                 }}
               >
                 <span className="truncate">{l.name}</span>
@@ -238,7 +216,7 @@ export function ContactsView() {
                   onClick={() => {
                     setActiveSegment(s);
                     setActiveList(null);
-                    router.push(`/contacts/segments/${s.id}`, { scroll: false });
+                    writeRouteId("s", s.id, `${sb()}/contacts/segments`);
                   }}
                 >
                   {s.name}

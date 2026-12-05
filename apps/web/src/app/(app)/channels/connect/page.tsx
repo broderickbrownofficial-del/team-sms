@@ -6,10 +6,17 @@ import { ChevronRight, Lock } from "lucide-react";
 import { catalogEntry, CATALOG_GROUPS } from "@/lib/channel-catalog";
 import { ApiError, getApiClient } from "@/lib/api/client";
 import { useToast } from "@sms/ui";
+import ChannelConnectForm from "./[type]/form";
 
 export default function ConnectChannelPage() {
   const router = useRouter();
   const toast = useToast();
+  // Pages mode: /channels/connect/?type=<type> renders the form directly —
+  // one real prerendered page, no dynamic path.
+  const queryType = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("type") : null;
+  if (queryType) {
+    return <ChannelConnectForm />;
+  }
 
   async function startConnect(entryId: string) {
     const entry = catalogEntry(entryId);
@@ -28,6 +35,11 @@ export default function ConnectChannelPage() {
         }
       } else if (channels.some((c) => c.kind === "NUMBER")) {
         toast("error", "One number per workspace — this workspace already has a number channel.");
+        return;
+      }
+      if (process.env.NEXT_PUBLIC_PREVIEW_PAGES === "1") {
+        // Pages mode: the type travels in the query string (real prerendered page).
+        window.location.assign(`../connect/?type=${entry.connectType.toLowerCase().replace(/_/g, "-")}`);
         return;
       }
       router.push(`/channels/connect/${entry.connectType.toLowerCase().replace(/_/g, "-")}`);

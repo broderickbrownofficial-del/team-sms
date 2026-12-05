@@ -35,17 +35,6 @@ function Shell({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // Static-hosting deep links: the 404 stub stashed /admin/<route> — go there once.
-    try {
-      const stash = window.sessionStorage.getItem("__ghp");
-      if (stash && stash.startsWith("/admin")) {
-        window.sessionStorage.removeItem("__ghp");
-        window.location.replace(`${siteBase()}${stash}`);
-        return;
-      }
-    } catch {
-      /* ignore */
-    }
     // Shares the team app's sign-in session (same origin under /admin).
     getApiClient()
       .getMe()

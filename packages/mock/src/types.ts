@@ -136,6 +136,7 @@ export interface ApiClient {
   ): Promise<Message>;
   retryMessage(messageId: string): Promise<void>;
   updateConversationStatus(id: string, status: ConversationStatus): Promise<void>;
+  markConversationRead(id: string): Promise<void>;
   assignConversation(id: string, userId: string | null): Promise<void>;
   toggleContactBlock(contactId: string): Promise<void>;
   addNote(contactId: string, body: string): Promise<Note>;
@@ -183,7 +184,8 @@ export interface ApiClient {
   setWorkspaceBulkServiceAdmin(workspaceId: string, sid: string | null): Promise<void>;
   addMemberToWorkspace(workspaceId: string, email: string, role: Role): Promise<void>;
   removeMemberFromWorkspace(workspaceId: string, userId: string): Promise<void>;
-  listOptOuts(): Promise<Array<{ workspaceId: string; workspaceName: string; contactId: string; phone: string; keyword: string | null; at: string }>>;
+  /** Counts only — the admin panel never receives customer phones or names. */
+  listOptOuts(): Promise<Array<{ workspaceId: string; workspaceName: string; count: number }>>;
   listGlobalBlocks(): Promise<string[]>;
   addGlobalBlock(phone: string): Promise<void>;
   removeGlobalBlock(phone: string): Promise<void>;
@@ -221,6 +223,9 @@ export interface ApiClient {
 
   // Workspaces (SPEC › Workspaces: one number per account).
   listWorkspaces(): Promise<Array<Workspace & { unreadCount: number; current?: boolean }>>;
+  /** Admin panel: every workspace, COUNTS ONLY — the sending numbers and all
+   *  customer data stay in the team app. */
+  listWorkspacesAdmin(): Promise<Array<Omit<Workspace, "number">>>;
   /** Switch the active workspace; 403 when not a member. */
   setWorkspace(id: string): Promise<void>;
 

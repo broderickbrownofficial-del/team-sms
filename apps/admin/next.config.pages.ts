@@ -5,6 +5,7 @@ const REPO = process.env.REPO_NAME ?? "team-sms";
 
 const nextConfig: NextConfig = {
   output: "export",
+  distDir: ".next-pages",
   basePath: `/${REPO}/admin`,
   assetPrefix: `/${REPO}/admin`,
   trailingSlash: true,

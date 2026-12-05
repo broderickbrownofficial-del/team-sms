@@ -70,9 +70,15 @@ export function Thread(p: ThreadProps) {
     mountedRef.current = !!data;
   }, [data?.conversation.id]);  // eslint-disable-line react-hooks/exhaustive-deps
 
+  const convId = data?.conversation.id ?? null;
+  const msgCount = data?.messages.length ?? 0;
+  const prevConvRef = useRef<string | null>(null);
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: animate ? "smooth" : "auto" });
-  }, [data?.messages.length, data?.conversation.id, animate]);
+    // Open: jump straight to the newest message. New messages: glide.
+    const instant = prevConvRef.current !== convId;
+    prevConvRef.current = convId;
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: instant || !animate ? "auto" : "smooth" });
+  }, [msgCount, convId, animate]);
 
   if (!data) {
     return (
@@ -204,7 +210,16 @@ export function Thread(p: ThreadProps) {
                     </span>
                   </div>
                 ) : null}
-                {item.kind === "note" ? <NoteCard note={item.note} /> : <Bubble message={item.message} onRetry={p.onRetry} />}
+                {item.kind === "note" ? (
+                  <NoteCard note={item.note} />
+                ) : (
+                  <Bubble
+                    message={item.message}
+                    contactName={`${contact.firstName ?? ""} ${contact.lastName ?? ""}`.trim() || contact.phone}
+                    contactPhone={contact.phone}
+                    onRetry={p.onRetry}
+                  />
+                )}
               </motion.div>
             );
           })}
@@ -249,13 +264,23 @@ function NoteCard({ note }: { note: Note }) {
   );
 }
 
-function Bubble({ message: m, onRetry }: { message: Message; onRetry: (id: string) => void }) {
+function Bubble({
+  message: m,
+  contactName,
+  contactPhone,
+  onRetry,
+}: {
+  message: Message;
+  contactName: string;
+  contactPhone: string;
+  onRetry: (id: string) => void;
+}) {
   const out = m.direction === "OUTBOUND";
   return (
     <div className={`flex flex-col ${out ? "items-end" : "items-start"} my-1.5`}>
       <div
         className={`max-w-[70%] rounded-bubble px-3 py-2 text-[13px] leading-relaxed ${
-          out ? "border border-bubble-border bg-bubble" : "border border-border-1 bg-panel"
+          out ? "border border-electric-blue bg-electric-blue text-white" : "border border-border-1 bg-panel"
         }`}
       >
         {m.body}
@@ -268,8 +293,8 @@ function Bubble({ message: m, onRetry }: { message: Message; onRetry: (id: strin
           </span>
         ) : null}
       </div>
-      <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-text-muted">
-        {out ? `${m.senderName ?? "Agent"} · ` : ""}
+      <span className={`mt-0.5 flex items-center gap-1.5 text-[11px] ${out ? "text-text-muted" : "text-text-muted"}`}>
+        {out ? `${m.senderName ?? "Agent"} · ` : `${contactName} · ${contactPhone} · `}
         <span className="font-mono">{clock(m.createdAt)}</span>
         {out ? (
           m.status === "FAILED" ? (
@@ -278,6 +303,7 @@ function Bubble({ message: m, onRetry }: { message: Message; onRetry: (id: strin
               onClick={() => onRetry(m.id)}
               className="inline-flex items-center gap-1 text-error hover:underline"
             >
+              {/* failure stays red in both themes */}
               <RotateCcw size={11} /> Failed ({m.errorCode}) · Retry
             </button>
           ) : (

@@ -82,6 +82,9 @@ export interface User {
   photoUrl: string | null;
   role: Role;
   status: UserStatus;
+  /** The ONE workspace this login belongs to. Nobody — not even the Owner or
+   *  an Admin — can read another workspace's inbox, contacts or campaigns. */
+  workspaceId: string | null;
   /** Auto-added to composed and replied messages (Settings › My profile). */
   signature: string | null;
   lastSignInAt: string | null;
@@ -107,6 +110,8 @@ export interface Invite {
   email: string;
   role: Role;
   status: InviteStatus;
+  /** The ONE workspace the invited login will belong to. */
+  workspaceId: string | null;
   invitedByUserId: string | null;
   invitedAt: string;
   expiresAt: string;
@@ -215,6 +220,9 @@ export interface Conversation {
   unreadCount: number;
   lastMessageAt: string | null;
   lastMessagePreview: string | null;
+  /** Set by listConversations so rows can show a delivered tick. */
+  lastMessageDirection?: MessageDirection | null;
+  lastMessageStatus?: MessageStatus | null;
   archivedAt: string | null;
   trashedAt: string | null;
   createdAt: string;
@@ -421,7 +429,6 @@ export interface AdminStats {
   numbers: Array<{
     workspaceId: string;
     name: string;
-    number: string;
     status: "ACTIVE" | "PAUSED";
     registrationStatus: RegistrationStatus;
     sent: number;
@@ -443,12 +450,10 @@ export interface AdminStats {
     repliesHandled: number;
     lastSignInAt: string | null;
   }>;
-  recentOptOuts: Array<{
-    contactId: string;
-    phone: string;
-    repliedText: string;
+  /** Opt-out COUNTS per workspace — never the contacts themselves. */
+  optOutsByWorkspace: Array<{
     workspaceId: string;
-    bulkJobId: string | null;
-    at: string;
+    name: string;
+    count: number;
   }>;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import type {
   Contact,
   Conversation,
@@ -10,7 +10,8 @@ import type {
   Message,
   Template,
 } from "@sms/shared";
-import { ApiError, getApiClient, takeStashedPath, siteBase as sb, type IncomingEvent } from "@/lib/api/client";
+import { ApiError, getApiClient, siteBase as sb, type IncomingEvent } from "@/lib/api/client";
+import { PAGES_MODE, logRedirect, readRouteId, useRouteId, writeRouteId } from "@/lib/route";
 import { useMe } from "@/components/shell/me-context";
 import { ConversationList, type ListTab } from "./conversation-list";
 import { Thread } from "./thread";
@@ -28,11 +29,10 @@ const BASE_BY_STATUS: Record<ConversationStatus, string> = {
 
 export function InboxView({ status }: { status: ConversationStatus }) {
   const router = useRouter();
-  const params = useParams();
   const toast = useToast();
   const { me } = useMe();
-  // The catch-all route carries the selected conversation: /inbox/<conversationId>.
-  const urlId = Array.isArray(params.id) ? params.id[0] : undefined;
+  // Pages mode: /inbox/?c=<id> — normal app: /inbox/<id>. No deep-path 404s.
+  const urlId = useRouteId("c", undefined);
 
   const [members, setMembers] = useState<Membership[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
@@ -123,37 +123,30 @@ export function InboxView({ status }: { status: ConversationStatus }) {
         setSelectedId((cur) => {
           if (urlId) return rows.some((r) => r.id === urlId) ? urlId : null;
           if (cur && rows.some((r) => r.id === cur)) return cur;
-          // Keep every page addressable: put the auto-selected conversation in the URL.
-          const first = rows[0]?.id ?? null;
-          if (first) router.replace(`/${BASE_BY_STATUS[status]}/${first}`, { scroll: false });
-          return first;
+          return rows[0]?.id ?? null;
         });
       })
       .catch(() => toast("error", "Could not load conversations (mock error)."));
     setVisible(PAGE);
-  }, [loadList, tab, search, status, urlId, router, toast]);
+  }, [loadList, tab, search, status, urlId, toast]);
 
   useEffect(() => {
     loadThread(selectedId).catch(() => {});
+    // Opening a row marks it read.
+    if (selectedId) void getApiClient().markConversationRead(selectedId).catch(() => {});
   }, [selectedId, loadThread]);
+
+  // Keep every page addressable: the auto-selected conversation lands in the URL.
+  useEffect(() => {
+    if (!urlId && selectedId) {
+      writeRouteId("c", selectedId, `${sb()}/${BASE_BY_STATUS[status]}`, "replace");
+    }
+  }, [urlId, selectedId, status]);
 
   // Selection follows the URL (refresh + back/forward work).
   useEffect(() => {
-    setSelectedId((cur) => (urlId !== undefined ? urlId : cur));
+    setSelectedId((cur) => (urlId ? urlId : cur));
   }, [urlId]);
-  // Static-hosting deep links: the 404 stub stashes /inbox/<id> — consume it once.
-  useEffect(() => {
-    const seg = BASE_BY_STATUS[status];
-    const stash = takeStashedPath(`/${seg}/`);
-    if (stash) {
-      const id = stash.split("/")[2];
-      if (id) {
-        setSelectedId(id);
-        const siteBase = sb();
-        window.history.replaceState(null, "", `${siteBase}/${seg}/${id}/`);
-      }
-    }
-  }, [status]);
 
   // Fake-live: refresh + toast on incoming messages and status changes.
   const refreshRef = useRef<() => void>(() => {});
@@ -194,7 +187,9 @@ export function InboxView({ status }: { status: ConversationStatus }) {
         if (rows.length === 0) return;
         const idx = rows.findIndex((r) => r.id === selectedRef.current);
         const next = e.key === "j" ? Math.min(rows.length - 1, idx + 1) : Math.max(0, idx - 1);
-        setSelectedId(rows[next === -1 ? 0 : next].id);
+        const id = rows[next === -1 ? 0 : next].id;
+        setSelectedId(id);
+        writeRouteId("c", id, `${sb()}/${BASE_BY_STATUS[statusRef.current]}`);
       } else if (e.key === "e") {
         if (selectedRef.current) {
           const next = statusRef.current === "INBOX" ? "ARCHIVED" : "INBOX";
@@ -226,7 +221,7 @@ export function InboxView({ status }: { status: ConversationStatus }) {
         selectedId={selectedId}
         onTab={setTab}
         onSearch={setSearch}
-        onSelect={(id) => router.push(`/${BASE_BY_STATUS[status]}/${id}`, { scroll: false })}
+        onSelect={(id) => writeRouteId("c", id, `${sb()}/${BASE_BY_STATUS[status]}`)}
         onLoadMore={() => setVisible((v) => v + PAGE)}
         hasMore={visible < conversations.length}
         title={status === "INBOX" ? "Inbox" : status === "ARCHIVED" ? "Archive" : "Trash"}
@@ -257,7 +252,12 @@ export function InboxView({ status }: { status: ConversationStatus }) {
             );
             if (next !== statusRef.current) {
               setSelectedId(null);
-              router.push(`/${BASE_BY_STATUS[next]}`, { scroll: false });
+              if (PAGES_MODE) {
+                logRedirect("conversation moved", `${sb()}/${BASE_BY_STATUS[next]}/`);
+                window.location.replace(`${sb()}/${BASE_BY_STATUS[next]}/`);
+              } else {
+                router.push(`/${BASE_BY_STATUS[next]}`, { scroll: false });
+              }
             }
           }}
           onOpenDetails={() => setDrawerOpen(true)}
@@ -273,7 +273,25 @@ export function InboxView({ status }: { status: ConversationStatus }) {
           templates={templates}
           me={me}
           onSend={(input) => {
-            if (!selectedId) return;
+            if (!selectedId || !thread) return;
+            // Optimistic: the outgoing bubble appears at the bottom immediately.
+            const temp: Message = {
+              id: `m-temp-${Date.now()}`,
+              workspaceId: thread.conversation.workspaceId,
+              conversationId: thread.conversation.id,
+              to: thread.contact.phone,
+              direction: "OUTBOUND",
+              status: "QUEUED",
+              body: input.body,
+              senderUserId: me?.id ?? null,
+              senderName: me?.displayName ?? null,
+              mediaUrls: input.mediaUrls,
+              errorCode: null,
+              errorMessage: null,
+              scheduledAt: null,
+              createdAt: new Date().toISOString(),
+            };
+            setThread((t) => (t ? { ...t, messages: [...t.messages, temp] } : t));
             run(
               getApiClient()
                 .sendMessage(selectedId, input)

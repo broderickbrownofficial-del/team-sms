@@ -1,0 +1,1 @@
+self.__SSG_MANIFEST=new Set(["\u002Farchive\u002F[[...id]]","\u002Fbulk\u002F[id]","\u002Fchannels\u002F[id]","\u002Fchannels\u002Fconnect\u002F[type]","\u002Fcontacts\u002F[[...path]]","\u002Finbox\u002F[[...id]]","\u002Ftrash\u002F[[...id]]"]);self.__SSG_MANIFEST_CB&&self.__SSG_MANIFEST_CB()

@@ -23,9 +23,11 @@ const TITLES: Record<string, string> = {
 
 export default function ChannelConnectForm() {
   const params = useParams();
+  // Pages mode: the type is in the query string.
+  const queryType = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("type") : null;
   const router = useRouter();
   const toast = useToast();
-  const type = String(params.type ?? "");
+  const type = String(queryType ?? params.type ?? "");
   const [available, setAvailable] = useState<string[]>([]);
   const [number, setNumber] = useState("");
   const [sid, setSid] = useState("");

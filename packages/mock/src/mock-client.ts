@@ -3,7 +3,7 @@ import { resolveTemplate } from "@sms/shared";
 import { minutesAgo, mulberry32, sleep } from "./util";
 import { safeStorage } from "./storage";
 import { SNAPSHOT_KEY, rebuildPartitionStats } from "./snapshot";
-import { seed, type Partition } from "./seed";
+import { seed, zeroStats, type Partition } from "./seed";
 import type {
   Channel,
   ChannelProviderType,
@@ -53,7 +53,6 @@ const DEV_PASSWORD = "password123";
 const MAX_ATTEMPTS = 5;
 const LOCK_MS = 60_000;
 const NOT_AUTHORISED = "Not authorised. Check your email and password.";
-const WS_STORAGE_KEY = "current-workspace";
 
 interface InviteRow extends Invite {
   token: string;
@@ -78,51 +77,11 @@ interface BulkJobRow extends BulkJob {
   }>;
 }
 
-interface MembershipRow {
-  id: string;
-  workspaceId: string;
-  userId: string;
-  role: Role;
-  status: "ACTIVE" | "DISABLED";
-  lastSignInAt: string | null;
-}
-
 export class MockApiClient implements ApiClient {
   private rng = mulberry32(2026);
 
   private users = seed.users.map((u) => ({ ...u }));
-  private memberships: MembershipRow[] = [
-    { id: "mem-1", workspaceId: "ws-hq", userId: "u-sara", role: "ADMIN", status: "ACTIVE", lastSignInAt: null },
-    { id: "mem-2", workspaceId: "ws-hq", userId: "u-dan", role: "AGENT", status: "ACTIVE", lastSignInAt: null },
-    { id: "mem-3", workspaceId: "ws-sales", userId: "u-sara", role: "ADMIN", status: "ACTIVE", lastSignInAt: null },
-    { id: "mem-4", workspaceId: "ws-sales", userId: "u-priya", role: "AGENT", status: "ACTIVE", lastSignInAt: null },
-    { id: "mem-5", workspaceId: "ws-support", userId: "u-priya", role: "AGENT", status: "ACTIVE", lastSignInAt: null },
-    { id: "mem-6", workspaceId: "ws-support", userId: "u-tom", role: "AGENT", status: "ACTIVE", lastSignInAt: null },
-  ];
-  private invites: InviteRow[] = [
-    {
-      id: "inv-1",
-      token: "tok-agent-1",
-      email: "newagent@example.com",
-      role: "AGENT",
-      status: "PENDING",
-      invitedByUserId: "u-sara",
-      invitedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-      expiresAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
-      acceptedAt: null,
-    },
-    {
-      id: "inv-2",
-      token: "tok-admin-1",
-      email: "newadmin@example.com",
-      role: "ADMIN",
-      status: "PENDING",
-      invitedByUserId: "u-mike",
-      invitedAt: new Date(Date.now() - 86_400_000).toISOString(),
-      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-      acceptedAt: null,
-    },
-  ];
+  private invites: InviteRow[] = [];
 
   // Starts signed out; the team and admin apps both gate on getMe() → null.
   private signedIn = false;
@@ -138,7 +97,6 @@ export class MockApiClient implements ApiClient {
   private messageSeq = 100_000;
 
   constructor() {
-    let stored: string | null = null;
     if (typeof window !== "undefined") {
       // Pages-mode preview: restore everything testers created and keep saving.
       if (process.env.NEXT_PUBLIC_PREVIEW_PAGES === "1") {
@@ -146,19 +104,15 @@ export class MockApiClient implements ApiClient {
         setInterval(() => this.persistSnapshot(), 4000);
         window.addEventListener("beforeunload", () => this.persistSnapshot());
       }
-      stored = safeStorage.get(WS_STORAGE_KEY);
       // Session stands in for the real signed-in cookie after a reload.
       const savedUser = safeStorage.get(MockApiClient.SESSION_KEY);
       if (savedUser && this.users.some((u) => u.id === savedUser)) {
         this.currentUserId = savedUser;
         this.signedIn = true;
       }
-      // Fake-live: every 20s a new inbound message lands in the current workspace.
-      setInterval(() => this.simulateInbound(), 20_000);
     }
-    const accessible = this.accessibleWorkspaces();
-    this.currentWorkspaceId =
-      (stored && accessible.some((w) => w.id === stored) ? stored : null) ?? accessible[0]?.id ?? "ws-hq";
+    // The signed-in user always lands in their ONE workspace.
+    this.currentWorkspaceId = this.user()?.workspaceId ?? "ws-hq";
   }
 
   // ---------- channels ----------
@@ -180,6 +134,7 @@ export class MockApiClient implements ApiClient {
     await this.tick();
     const me = this.me();
     if (!me || me.role === "AGENT") throw new ApiError(403, "Not authorised.");
+    this.assertOwnWorkspace("channels", id);
     const channel = this.wsChannels().find((c) => c.id === id);
     if (!channel) throw new ApiError(404, "Channel not found.");
     return structuredClone(channel);
@@ -272,6 +227,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async updateChannelDetails(id: string, patch: { label?: string; number?: string }) {
+    this.assertOwnWorkspace("channels", id);
     await this.tick();
     const channel = this.wsChannels().find((c) => c.id === id);
     if (!channel) throw new ApiError(404, "Channel not found.");
@@ -286,6 +242,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async updateChannelAuth(id: string, patch: { accountSid?: string; authToken?: string }) {
+    this.assertOwnWorkspace("channels", id);
     await this.tick();
     const channel = this.wsChannels().find((c) => c.id === id);
     if (!channel) throw new ApiError(404, "Channel not found.");
@@ -330,6 +287,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async deleteChannel(id: string, confirmNumber?: string) {
+    this.assertOwnWorkspace("channels", id);
     await this.tick();
     const p = this.part();
     const channels = this.wsChannels();
@@ -351,9 +309,8 @@ export class MockApiClient implements ApiClient {
 
   private snapshotState() {
     return {
-      version: 3,
+      version: 4,
       users: this.users,
-      memberships: this.memberships,
       workspaces: seed.workspaces,
       partitions: seed.partitions.map((p) => ({
         workspace: p.workspace,
@@ -413,11 +370,10 @@ export class MockApiClient implements ApiClient {
     try {
       const s = JSON.parse(raw) as ReturnType<MockApiClient["snapshotState"]>;
       this.users = s.users;
-      this.memberships = s.memberships;
       seed.workspaces = s.workspaces;
       seed.partitions = s.partitions.map((saved) => {
         const restored = { ...saved } as unknown as Partition;
-        rebuildPartitionStats(restored, this.users);
+        rebuildPartitionStats(restored);
         return restored;
       });
       this.lists = new Map(s.listsStore as never);
@@ -614,14 +570,8 @@ export class MockApiClient implements ApiClient {
 
   async listAuditLog() {
     await this.tick(false);
-    const p = this.part();
-    this.seedAudit(p.workspace.id, [
-      { id: "aud-s1", workspaceId: p.workspace.id, action: "sign-in", detail: "Sara Ahmed signed in.", person: "Sara Ahmed", at: minutesAgo(mulberry32(31), 60 * 5).toISOString() },
-      { id: "aud-s2", workspaceId: p.workspace.id, action: "invite", detail: "newagent@example.com invited as agent.", person: "Sara Ahmed", at: minutesAgo(mulberry32(32), 60 * 26).toISOString() },
-      { id: "aud-s3", workspaceId: p.workspace.id, action: "bulk-send", detail: "Campaign October promo started (2,000 recipients).", person: "Mike (Owner)", at: minutesAgo(mulberry32(33), 60 * 24 * 20).toISOString() },
-      { id: "aud-s4", workspaceId: p.workspace.id, action: "import", detail: "1 Dec imported 100 contacts.", person: "Sara Ahmed", at: minutesAgo(mulberry32(34), 60 * 24 * 2).toISOString() },
-    ]);
-    return structuredClone(this.auditLogs.get(p.workspace.id) ?? []);
+    // F8h: starts empty — every entry comes from real actions in the app.
+    return structuredClone(this.auditLogs.get(this.currentWorkspaceId) ?? []);
   }
 
   async requestWorkspaceDelete(confirmName: string) {
@@ -642,21 +592,23 @@ export class MockApiClient implements ApiClient {
   private adminWorkspaces(): Partition[] {
     const user = this.user();
     if (!user) throw new ApiError(401, NOT_AUTHORISED);
-    if (this.isGlobalOwner(user)) return seed.partitions;
-    const rows = seed.partitions.filter((p) =>
-      this.memberships.some((m) => m.workspaceId === p.workspace.id && m.userId === user.id && m.role === "ADMIN" && m.status === "ACTIVE"),
-    );
-    if (rows.length === 0) throw new ApiError(403, "Agents do not have access to the admin panel.");
-    return rows;
+    // The admin panel serves COUNTS ONLY: the Owner sees every workspace's
+    // numbers, an Admin sees their own workspace's — never message text,
+    // conversation lists, contact names or phone numbers.
+    if (user.role === "OWNER") return seed.partitions;
+    if (user.role === "ADMIN" && user.workspaceId) {
+      const own = seed.partitions.filter((p) => p.workspace.id === user.workspaceId);
+      if (own.length > 0) return own;
+    }
+    throw new ApiError(403, "Agents do not have access to the admin panel.");
   }
 
   private adminRole(): "OWNER" | "ADMIN" {
     const user = this.user();
     if (!user) throw new ApiError(401, NOT_AUTHORISED);
-    if (this.isGlobalOwner(user)) return "OWNER";
-    const admin = this.memberships.some((m) => m.userId === user.id && m.role === "ADMIN" && m.status === "ACTIVE");
-    if (!admin) throw new ApiError(403, "Agents do not have access to the admin panel.");
-    return "ADMIN";
+    if (user.role === "OWNER") return "OWNER";
+    if (user.role === "ADMIN") return "ADMIN";
+    throw new ApiError(403, "Agents do not have access to the admin panel.");
   }
 
   async getAdminOverview(rangeDays: number, workspaceId: string | "all") {
@@ -689,7 +641,14 @@ export class MockApiClient implements ApiClient {
 
     const numbers = stats.flatMap((s) => s.numbers);
     const team = stats.flatMap((s) => s.team);
-    const optOuts = stats.flatMap((s) => s.recentOptOuts);
+    const optOutsByWorkspace = new Map<string, { workspaceId: string; name: string; count: number }>();
+    for (const st of stats) {
+      for (const row of st.optOutsByWorkspace) {
+        const cur = optOutsByWorkspace.get(row.workspaceId);
+        if (cur) cur.count += row.count;
+        else optOutsByWorkspace.set(row.workspaceId, { ...row });
+      }
+    }
 
     const totals = stats.reduce(
       (acc, s) => ({
@@ -710,7 +669,7 @@ export class MockApiClient implements ApiClient {
       failures: Array.from(failures.entries()).sort(([, a], [, b]) => b.count - a.count).map(([code, v]) => ({ code, name: v.name, count: v.count })),
       numbers,
       team,
-      recentOptOuts: optOuts.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 8),
+      optOutsByWorkspace: Array.from(optOutsByWorkspace.values()).sort((a, b) => (a.name < b.name ? -1 : 1)),
     };
   }
 
@@ -718,72 +677,64 @@ export class MockApiClient implements ApiClient {
     await this.tick();
     const scopes = this.adminWorkspaces();
     const rows: Array<{ user: { id: string; email: string; displayName: string; status: string }; workspaceId: string; workspaceName: string; role: string; status: string; lastSignInAt: string | null }> = [];
-    for (const p of scopes) {
-      for (const m of this.memberships.filter((x) => x.workspaceId === p.workspace.id)) {
-        const user = this.users.find((u) => u.id === m.userId);
-        if (user) {
-          rows.push({
-            user: { id: user.id, email: user.email, displayName: user.displayName, status: user.status },
-            workspaceId: p.workspace.id,
-            workspaceName: p.workspace.name,
-            role: m.role,
-            status: m.status,
-            lastSignInAt: user.lastSignInAt,
-          });
-        }
-      }
-      const owner = this.users.find((u) => u.role === "OWNER");
-      if (owner && !rows.some((r) => r.user.id === owner.id && r.workspaceId === p.workspace.id)) {
-        rows.push({
-          user: { id: owner.id, email: owner.email, displayName: owner.displayName, status: owner.status },
-          workspaceId: p.workspace.id,
-          workspaceName: p.workspace.name,
-          role: "OWNER",
-          status: "ACTIVE",
-          lastSignInAt: owner.lastSignInAt,
-        });
-      }
+    for (const user of this.users) {
+      if (!user.workspaceId) continue;
+      const ws = scopes.find((p) => p.workspace.id === user.workspaceId);
+      if (!ws) continue;
+      rows.push({
+        user: { id: user.id, email: user.email, displayName: user.displayName, status: user.status },
+        workspaceId: user.workspaceId,
+        workspaceName: ws.workspace.name,
+        role: user.role,
+        status: user.status,
+        lastSignInAt: user.lastSignInAt,
+      });
     }
     return rows;
   }
 
   async inviteAdminUser(email: string, role: Role, workspaceId: string) {
     await this.tick();
-    this.adminRole();
+    const admin = this.adminRole();
     const clean = email.trim().toLowerCase();
-    if (role !== "AGENT") throw new ApiError(403, "Admins can only invite Agents — Owner actions go through the team app.");
+    if (role !== "AGENT" && admin !== "OWNER") {
+      throw new ApiError(403, "Only the Owner can invite Admins.");
+    }
+    const ws = seed.workspaces.find((w) => w.id === workspaceId);
+    if (!ws) throw new ApiError(404, "Workspace not found.");
     let user = this.users.find((u) => u.email.toLowerCase() === clean);
+    if (user && user.workspaceId && user.workspaceId !== workspaceId) {
+      // One login, one workspace — never a second home.
+      throw new ApiError(409, "That login already belongs to another workspace.");
+    }
     if (!user) {
       user = {
         id: `u-${Date.now()}`,
         email: clean,
         displayName: clean.split("@")[0],
         photoUrl: null,
-        role: "AGENT",
+        role,
         status: "ACTIVE",
+        workspaceId,
         signature: null,
         lastSignInAt: null,
         createdAt: new Date().toISOString(),
       };
       this.users.push(user);
+    } else {
+      user.workspaceId = workspaceId;
+      user.role = role;
     }
-    if (this.memberships.some((m) => m.workspaceId === workspaceId && m.userId === user.id)) {
-      throw new ApiError(409, "That person is already in this workspace.");
-    }
-    const ws = seed.workspaces.find((w) => w.id === workspaceId);
-    if (!ws) throw new ApiError(404, "Workspace not found.");
-    this.memberships.push({ id: `mem-${Date.now()}`, workspaceId, userId: user.id, role, status: "ACTIVE", lastSignInAt: null });
     this.audit("invite", `${clean} added to ${ws.name} as ${role.toLowerCase()}.`);
   }
 
   async setAdminUserDisabled(userId: string, disabled: boolean) {
     await this.tick();
-    this.adminRole();
+    const admin = this.adminRole();
     const user = this.users.find((u) => u.id === userId);
     if (!user) throw new ApiError(404, "User not found.");
     if (user.role === "OWNER") throw new ApiError(403, "The Owner cannot be disabled.");
-    // Admins manage only Agents: every ADMIN/OWNER membership must be untouched.
-    if (this.memberships.some((m) => m.userId === userId && m.role !== "AGENT")) {
+    if (user.role !== "AGENT" && admin !== "OWNER") {
       throw new ApiError(403, "Only the Owner can manage Admins.");
     }
     user.status = disabled ? "DISABLED" : "ACTIVE";
@@ -792,13 +743,10 @@ export class MockApiClient implements ApiClient {
 
   async resetAdminPassword(userId: string) {
     await this.tick();
-    this.adminRole();
+    const admin = this.adminRole();
     const user = this.users.find((u) => u.id === userId);
     if (!user) throw new ApiError(404, "User not found.");
-    if (this.memberships.some((m) => m.userId === userId && m.role !== "AGENT") && user.role !== "OWNER") {
-      // fine — resetting passwords of agents only is enforced below
-    }
-    if (this.memberships.some((m) => m.userId === userId && m.role !== "AGENT")) {
+    if (user.role !== "AGENT" && admin !== "OWNER") {
       throw new ApiError(403, "Only the Owner can manage Admins.");
     }
     this.audit("password-reset", `Password reset email sent to ${user.email}.`);
@@ -806,10 +754,10 @@ export class MockApiClient implements ApiClient {
 
   async signOutAdminEverywhere(userId: string) {
     await this.tick();
-    this.adminRole();
+    const admin = this.adminRole();
     const user = this.users.find((u) => u.id === userId);
     if (!user) throw new ApiError(404, "User not found.");
-    if (this.memberships.some((m) => m.userId === userId && m.role !== "AGENT")) {
+    if (user.role !== "AGENT" && admin !== "OWNER") {
       throw new ApiError(403, "Only the Owner can manage Admins.");
     }
     this.audit("sign-out", `${user.displayName} signed out of all devices.`);
@@ -845,17 +793,9 @@ export class MockApiClient implements ApiClient {
       channels: [],
       autoActions: [],
       actionLog: [],
-      adminStats: () => ({
-        range: { from: new Date().toISOString(), to: new Date().toISOString(), days: 0 },
-        totals: { sent: 0, delivered: 0, failed: 0, undelivered: 0, optOuts: 0, replies: 0 },
-        perDay: [],
-        failures: [],
-        numbers: [{ workspaceId: ws.id, name: ws.name, number: ws.number, status: ws.status, registrationStatus: ws.registrationStatus, sent: 0, delivered: 0, failed: 0, undelivered: 0, optOuts: 0, lastActivityAt: null }],
-        team: [],
-        recentOptOuts: [],
-      }),
+      adminStats: zeroStats(ws),
     });
-    this.audit("workspace-create", `Workspace "${ws.name}" created (${provider}, ${ws.number}).`);
+    this.audit("workspace-create", `Workspace "${ws.name}" created (${provider}).`);
     return structuredClone(ws);
   }
 
@@ -878,40 +818,45 @@ export class MockApiClient implements ApiClient {
     if (!user) throw new ApiError(404, "No user with that email yet — invite them in the team app first.");
     const ws = seed.workspaces.find((w) => w.id === workspaceId);
     if (!ws) throw new ApiError(404, "Workspace not found.");
-    if (this.memberships.some((m) => m.workspaceId === workspaceId && m.userId === user.id)) {
+    if (user.workspaceId === workspaceId) {
       throw new ApiError(409, "Already a member of that workspace.");
     }
-    this.memberships.push({ id: `mem-${Date.now()}`, workspaceId, userId: user.id, role, status: "ACTIVE", lastSignInAt: null });
+    if (user.workspaceId) {
+      throw new ApiError(409, "Each login belongs to exactly one workspace.");
+    }
+    user.workspaceId = workspaceId;
+    user.role = role;
     this.audit("member-add", `${user.displayName} added to ${ws.name} as ${role.toLowerCase()}.`);
   }
 
   async removeMemberFromWorkspace(workspaceId: string, userId: string) {
     await this.tick();
     const admin = this.adminRole();
-    const target = this.memberships.find((m) => m.workspaceId === workspaceId && m.userId === userId);
-    if (!target) throw new ApiError(404, "Membership not found.");
-    if (target.role !== "AGENT" && admin !== "OWNER") {
+    const user = this.users.find((u) => u.id === userId);
+    if (!user || user.workspaceId !== workspaceId) throw new ApiError(404, "Membership not found.");
+    if (user.role === "OWNER") throw new ApiError(403, "The Owner cannot be removed.");
+    if (user.role !== "AGENT" && admin !== "OWNER") {
       throw new ApiError(403, "Only the Owner can remove Admins.");
     }
-    this.memberships = this.memberships.filter((m) => m !== target);
-    const user = this.users.find((u) => u.id === userId);
-    this.audit("member-remove", `${user?.displayName ?? userId} removed from workspace.`);
+    user.workspaceId = null;
+    this.audit("member-remove", `${user.displayName} removed from workspace.`);
   }
 
-  async listOptOuts(): Promise<Array<{ workspaceId: string; workspaceName: string; contactId: string; phone: string; keyword: string | null; at: string }>> {
+  async listWorkspacesAdmin(): Promise<Array<Omit<Workspace, "number">>> {
+    await this.tick(false);
+    this.adminRole();
+    // Phone numbers never leave the team app — strip them here.
+    return seed.workspaces.map(({ number, ...rest }) => structuredClone(rest));
+  }
+
+  async listOptOuts(): Promise<Array<{ workspaceId: string; workspaceName: string; count: number }>> {
     await this.tick();
-    return this.adminWorkspaces().flatMap((p) =>
-      p.contacts
-        .filter((c) => c.optedOut)
-        .map((c) => ({
-          workspaceId: p.workspace.id,
-          workspaceName: p.workspace.name,
-          contactId: c.id,
-          phone: c.phone,
-          keyword: c.optOutKeyword,
-          at: c.optedOutAt ?? c.createdAt,
-        })),
-    );
+    // Counts only — the admin panel never shows customer phones or names.
+    return this.adminWorkspaces().map((p) => ({
+      workspaceId: p.workspace.id,
+      workspaceName: p.workspace.name,
+      count: p.contacts.filter((c) => c.optedOut).length,
+    }));
   }
 
   async listGlobalBlocks(): Promise<string[]> {
@@ -961,36 +906,45 @@ export class MockApiClient implements ApiClient {
   }
 
   private accessibleWorkspaces(): Workspace[] {
+    // One login, one workspace: nobody (Owner included) sees another workspace.
     const user = this.user();
     if (!user) return [];
-    if (this.isGlobalOwner(user)) return seed.workspaces;
-    return seed.workspaces.filter((w) =>
-      this.memberships.some((m) => m.workspaceId === w.id && m.userId === user.id && m.status === "ACTIVE"),
-    );
+    return seed.workspaces.filter((w) => w.id === user.workspaceId);
   }
 
   private part(): Partition {
     const user = this.user();
     const p = seed.partitions.find((x) => x.workspace.id === this.currentWorkspaceId);
     if (!p || !user) throw new ApiError(403, NOT_AUTHORISED);
-    const allowed =
-      this.isGlobalOwner(user) ||
-      this.memberships.some(
-        (m) => m.workspaceId === p.workspace.id && m.userId === user.id && m.status === "ACTIVE",
-      );
-    if (!allowed) throw new ApiError(403, "Not authorised for this workspace.");
+    if (user.workspaceId !== p.workspace.id) throw new ApiError(403, "Not authorised for this workspace.");
     return p;
+  }
+
+  /** An id that exists in ANOTHER workspace is a privacy violation (403), not a 404. */
+  private assertOwnWorkspace(kind: "conversations" | "contacts" | "lists" | "templates" | "jobs" | "channels", id: string): void {
+    for (const p of seed.partitions) {
+      if (p.workspace.id === this.currentWorkspaceId) continue;
+      const found =
+        kind === "conversations"
+          ? p.conversations.some((x) => x.id === id)
+          : kind === "contacts"
+            ? p.contacts.some((x) => x.id === id)
+            : kind === "lists"
+              ? p.lists.some((x) => x.id === id)
+              : kind === "templates"
+                ? p.templates.some((x) => x.id === id)
+                : kind === "jobs"
+                  ? p.bulkJobs.some((x) => x.id === id)
+                  : p.channels.some((x) => x.id === id);
+      if (found) throw new ApiError(403, "That record belongs to another workspace.");
+    }
   }
 
   private effectiveRole(): Role {
     const user = this.user();
     if (!user) return "AGENT";
     if (this.roleOverride) return this.roleOverride;
-    if (this.isGlobalOwner(user)) return "OWNER";
-    const membership = this.memberships.find(
-      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === user.id,
-    );
-    return membership?.role ?? "AGENT";
+    return user.role;
   }
 
   private async tick(simulateErrors = true) {
@@ -1073,9 +1027,7 @@ export class MockApiClient implements ApiClient {
     }
     this.failedAttempts = 0;
     this.currentUserId = user.id;
-    const accessible = this.accessibleWorkspaces();
-    this.currentWorkspaceId = accessible[0]?.id ?? "ws-hq";
-    safeStorage.remove(WS_STORAGE_KEY);
+    this.currentWorkspaceId = user.workspaceId ?? "ws-hq";
     safeStorage.set(MockApiClient.SESSION_KEY, this.currentUserId);
     return { codeHint: this.issueCode(user.email) };
   }
@@ -1091,8 +1043,7 @@ export class MockApiClient implements ApiClient {
     }
     this.failedAttempts = 0;
     this.currentUserId = user.id;
-    const accessible = this.accessibleWorkspaces();
-    this.currentWorkspaceId = accessible[0]?.id ?? "ws-hq";
+    this.currentWorkspaceId = user.workspaceId ?? "ws-hq";
     safeStorage.set(MockApiClient.SESSION_KEY, this.currentUserId);
     return { codeHint: this.issueCode(user.email) };
   }
@@ -1117,16 +1068,16 @@ export class MockApiClient implements ApiClient {
     await this.tick();
     this.signedIn = false;
     safeStorage.remove(MockApiClient.SESSION_KEY);
-    safeStorage.remove(WS_STORAGE_KEY);
   }
 
   // ---------- workspaces ----------
 
   async listWorkspaces(): Promise<Array<Workspace & { unreadCount: number; current?: boolean }>> {
     await this.tick(false);
+    // One login, one workspace — the top bar shows just this one.
     return this.accessibleWorkspaces().map((w) => ({
       ...w,
-      current: w.id === this.currentWorkspaceId,
+      current: true,
       unreadCount: seed.partitions
         .find((p) => p.workspace.id === w.id)!
         .conversations.filter((c) => c.status === "INBOX")
@@ -1137,14 +1088,9 @@ export class MockApiClient implements ApiClient {
   async setWorkspace(id: string) {
     await this.tick(false);
     const user = this.user();
-    const allowed =
-      user &&
-      (this.isGlobalOwner(user) ||
-        this.memberships.some((m) => m.workspaceId === id && m.userId === user.id && m.status === "ACTIVE"));
-    if (!allowed) throw new ApiError(403, "Not authorised for this workspace.");
-    this.currentWorkspaceId = id;
-    this.roleOverride = null;
-    if (typeof window !== "undefined") window.localStorage.setItem(WS_STORAGE_KEY, id);
+    if (!user || id !== user.workspaceId) {
+      throw new ApiError(403, "Each login belongs to exactly one workspace.");
+    }
   }
 
   // ---------- accept invite ----------
@@ -1176,6 +1122,7 @@ export class MockApiClient implements ApiClient {
       photoUrl: null,
       role: "AGENT",
       status: "ACTIVE",
+      workspaceId: invite.workspaceId ?? null,
       signature: null,
       lastSignInAt: null,
       createdAt: new Date().toISOString(),
@@ -1187,54 +1134,29 @@ export class MockApiClient implements ApiClient {
   async listTeam() {
     const p = this.part();
     await this.tick();
-    const rows: Membership[] = [];
-    for (const m of this.memberships.filter((x) => x.workspaceId === p.workspace.id)) {
-      const user = this.users.find((u) => u.id === m.userId);
-      if (user) {
-        rows.push({
-          id: m.id,
-          workspaceId: m.workspaceId,
-          user: { id: user.id, email: user.email, displayName: user.displayName, photoUrl: user.photoUrl },
-          role: m.role,
-          status: m.status,
-          lastSignInAt: user.lastSignInAt,
-        });
-      }
-    }
-    // The global Owner appears in every workspace's team list.
-    const owner = this.users.find((u) => u.role === "OWNER");
-    if (owner && !rows.some((r) => r.user.id === owner.id)) {
-      rows.unshift({
-        id: `mem-owner-${p.workspace.id}`,
+    // Members of THIS workspace only (one login, one workspace).
+    const rows: Membership[] = this.users
+      .filter((u) => u.workspaceId === p.workspace.id)
+      .map((u) => ({
+        id: `mem-${u.id}`,
         workspaceId: p.workspace.id,
-        user: { id: owner.id, email: owner.email, displayName: owner.displayName, photoUrl: owner.photoUrl },
-        role: "OWNER",
-        status: "ACTIVE",
-        lastSignInAt: owner.lastSignInAt,
-      });
-    }
+        user: { id: u.id, email: u.email, displayName: u.displayName, photoUrl: u.photoUrl },
+        role: u.role,
+        status: u.status,
+        lastSignInAt: u.lastSignInAt,
+      }));
     return rows;
   }
 
   async listInvites() {
     await this.tick();
-    // Invites are per workspace in the real system; the mock keeps two demo rows.
-    return this.invites
-      .filter((i) => i.status === "PENDING")
-      .map((i) => ({
-        id: i.id,
-        email: i.email,
-        role: i.role,
-        status: i.status,
-        invitedByUserId: i.invitedByUserId,
-        invitedAt: i.invitedAt,
-        expiresAt: i.expiresAt,
-        acceptedAt: i.acceptedAt,
-      }));
+    const p = this.part();
+    return structuredClone(this.invites.filter((i) => i.status === "PENDING" && i.workspaceId === p.workspace.id));
   }
 
   async inviteMember(email: string, role: Role) {
     await this.tick();
+    const p = this.part();
     const me = this.requireTeamManager();
     if (role === "ADMIN" && me.role !== "OWNER") {
       throw new ApiError(403, "Only the Owner can invite Admins.");
@@ -1252,6 +1174,7 @@ export class MockApiClient implements ApiClient {
       email: clean,
       role,
       status: "PENDING",
+      workspaceId: p.workspace.id,
       invitedByUserId: me.id,
       invitedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 48 * 3_600_000).toISOString(),
@@ -1259,16 +1182,7 @@ export class MockApiClient implements ApiClient {
     };
     this.invites.push(invite);
     this.audit("invite", `${clean} invited as ${role.toLowerCase()}.`);
-    return {
-      id: invite.id,
-      email: invite.email,
-      role: invite.role,
-      status: invite.status,
-      invitedByUserId: invite.invitedByUserId,
-      invitedAt: invite.invitedAt,
-      expiresAt: invite.expiresAt,
-      acceptedAt: invite.acceptedAt,
-    };
+    return structuredClone(invite);
   }
 
   async resendInvite(id: string) {
@@ -1291,28 +1205,24 @@ export class MockApiClient implements ApiClient {
   async changeMemberRole(userId: string, role: Role) {
     await this.tick();
     const me = this.requireTeamManager();
-    const target = this.memberships.find(
-      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === userId,
-    );
+    const target = this.users.find((u) => u.workspaceId === this.currentWorkspaceId && u.id === userId);
     if (!target) throw new ApiError(404, "Member not found in this workspace.");
     this.requireOwnerFor(target.role);
     this.requireOwnerFor(role);
-    if (target.userId === me.id && role !== me.role) {
+    if (target.id === me.id && role !== me.role) {
       throw new ApiError(400, "You cannot change your own role.");
     }
     target.role = role;
-    this.audit("role-change", `${target.userId} role changed to ${role.toLowerCase()}.`);
+    this.audit("role-change", `${target.displayName} role changed to ${role.toLowerCase()}.`);
   }
 
   async setMemberDisabled(userId: string, disabled: boolean) {
     await this.tick();
     const me = this.requireTeamManager();
-    const target = this.memberships.find(
-      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === userId,
-    );
+    const target = this.users.find((u) => u.workspaceId === this.currentWorkspaceId && u.id === userId);
     if (!target) throw new ApiError(404, "Member not found in this workspace.");
     this.requireOwnerFor(target.role);
-    if (target.userId === me.id && disabled) {
+    if (target.id === me.id && disabled) {
       throw new ApiError(400, "You cannot disable yourself.");
     }
     target.status = disabled ? "DISABLED" : "ACTIVE";
@@ -1320,18 +1230,14 @@ export class MockApiClient implements ApiClient {
 
   async resetMemberPassword(userId: string) {
     await this.tick();
-    const target = this.memberships.find(
-      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === userId,
-    );
+    const target = this.users.find((u) => u.workspaceId === this.currentWorkspaceId && u.id === userId);
     if (!target) throw new ApiError(404, "Member not found in this workspace.");
     this.requireOwnerFor(target.role);
   }
 
   async signOutMemberEverywhere(userId: string) {
     await this.tick();
-    const target = this.memberships.find(
-      (m) => m.workspaceId === this.currentWorkspaceId && m.userId === userId,
-    );
+    const target = this.users.find((u) => u.workspaceId === this.currentWorkspaceId && u.id === userId);
     if (!target) throw new ApiError(404, "Member not found in this workspace.");
     this.requireOwnerFor(target.role);
   }
@@ -1397,6 +1303,8 @@ export class MockApiClient implements ApiClient {
     conv.unreadCount = 0;
     conv.lastMessageAt = message.createdAt;
     conv.lastMessagePreview = input.body;
+    conv.lastMessageDirection = "OUTBOUND";
+    conv.lastMessageStatus = message.status;
     if (input.autoArchive) {
       conv.status = "ARCHIVED";
       conv.archivedAt = message.createdAt;
@@ -1425,6 +1333,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async updateConversationStatus(id: string, status: ConversationStatus) {
+    this.assertOwnWorkspace("conversations", id);
     await this.tick();
     const p = this.part();
     const conv = p.conversations.find((c) => c.id === id);
@@ -1435,7 +1344,17 @@ export class MockApiClient implements ApiClient {
     if (status === "TRASH") conv.trashedAt = new Date().toISOString();
   }
 
+  async markConversationRead(id: string) {
+    this.assertOwnWorkspace("conversations", id);
+    await this.tick(false);
+    const p = this.part();
+    const conv = p.conversations.find((c) => c.id === id);
+    if (!conv) throw new ApiError(404, "Conversation not found.");
+    conv.unreadCount = 0;
+  }
+
   async assignConversation(id: string, userId: string | null) {
+    this.assertOwnWorkspace("conversations", id);
     await this.tick();
     const p = this.part();
     const conv = p.conversations.find((c) => c.id === id);
@@ -1444,6 +1363,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async toggleContactBlock(contactId: string) {
+    this.assertOwnWorkspace("contacts", contactId);
     await this.tick();
     const p = this.part();
     const contact = p.contacts.find((c) => c.id === contactId);
@@ -1452,6 +1372,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async addNote(contactId: string, body: string) {
+    this.assertOwnWorkspace("contacts", contactId);
     await this.tick();
     const p = this.part();
     const me = this.me();
@@ -1469,6 +1390,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async addFollowUp(contactId: string, input: { note: string; dueAt: string }) {
+    this.assertOwnWorkspace("contacts", contactId);
     await this.tick();
     const p = this.part();
     const me = this.me();
@@ -1498,48 +1420,6 @@ export class MockApiClient implements ApiClient {
     return () => this.incomingHandlers.delete(handler);
   }
 
-  private simulateInbound() {
-    if (!this.signedIn) return;
-    const p = seed.partitions.find((x) => x.workspace.id === this.currentWorkspaceId);
-    if (!p) return;
-    const inbox = p.conversations.filter((c) => c.status === "INBOX");
-    if (inbox.length === 0) return;
-    const conv = inbox[Math.floor(Math.random() * inbox.length)];
-    const contact = p.contacts.find((c) => c.id === conv.contactId);
-    const bodies = [
-      "Following up — can you confirm?",
-      "Sorry, saw this late. Yes please!",
-      "One more question about this…",
-      "Thanks, that all makes sense.",
-    ];
-    const body = bodies[Math.floor(Math.random() * bodies.length)];
-    p.messages.push({
-      id: `m-live-${this.messageSeq++}`,
-      workspaceId: p.workspace.id,
-      conversationId: conv.id,
-      to: contact?.phone ?? null,
-      direction: "INBOUND",
-      status: "RECEIVED",
-      body,
-      senderUserId: null,
-      senderName: null,
-      mediaUrls: [],
-      errorCode: null,
-      errorMessage: null,
-      scheduledAt: null,
-      createdAt: new Date().toISOString(),
-    });
-    conv.unreadCount += 1;
-    conv.lastMessageAt = new Date().toISOString();
-    conv.lastMessagePreview = body;
-    this.emit({
-      type: "incoming",
-      conversationId: conv.id,
-      contactName: contact ? `${contact.firstName} ${contact.lastName}`.trim() : undefined,
-      body,
-    });
-    this.fireInboundRules(p, conv.id, contact, body);
-  }
 
   /** Auto actions run without an agent — evaluated on every inbound. */
   private fireInboundRules(p: Partition, convId: string, contact: Contact | undefined, body: string) {
@@ -1744,6 +1624,7 @@ export class MockApiClient implements ApiClient {
       consentAt?: string;
     },
   ) {
+    this.assertOwnWorkspace("contacts", id);
     await this.tick();
     const p = this.part();
     const contact = p.contacts.find((c) => c.id === id);
@@ -2140,10 +2021,32 @@ export class MockApiClient implements ApiClient {
     }
 
     const me = this.me();
+    // Find-or-create the conversation with this contact — composing is how the
+    // team starts a thread (SPEC › Compose): it must show up in the inbox.
+    let conv = p.conversations.find((c) => c.contactId === contact.id && c.status === "INBOX");
+    if (!conv) {
+      conv = {
+        id: `conv-cmp-${p.conversations.length + 1}-${Date.now().toString(36)}`,
+        workspaceId: p.workspace.id,
+        contactId: contact.id,
+        status: "INBOX",
+        assignedToUserId: me?.id ?? null,
+        unreadCount: 0,
+        lastMessageAt: null,
+        lastMessagePreview: null,
+        lastMessageDirection: null,
+        lastMessageStatus: null,
+        archivedAt: null,
+        trashedAt: null,
+        createdAt: new Date().toISOString(),
+      };
+      p.conversations.push(conv);
+    }
+
     const message: Message = {
       id: `m-cmp-${this.messageSeq++}`,
       workspaceId: p.workspace.id,
-      conversationId: null,
+      conversationId: conv.id,
       to: e164,
       direction: "OUTBOUND",
       status: "QUEUED",
@@ -2157,6 +2060,10 @@ export class MockApiClient implements ApiClient {
       createdAt: new Date().toISOString(),
     };
     this.pushMessage(p, message);
+    conv.lastMessageAt = message.createdAt;
+    conv.lastMessagePreview = input.body;
+    conv.lastMessageDirection = "OUTBOUND";
+    conv.lastMessageStatus = message.status;
 
     if (input.scheduledAt) {
       this.scheduledFor().push(message);
@@ -2205,7 +2112,9 @@ export class MockApiClient implements ApiClient {
   }
 
   async updateTemplate(id: string, patch: { title?: string; body?: string; folder?: string | null }) {
+    this.assertOwnWorkspace("templates", id);
     await this.tick();
+    this.assertOwnWorkspace("templates", id);
     const template = this.wsTemplates().find((t) => t.id === id);
     if (!template) throw new ApiError(404, "Template not found.");
     if (patch.title !== undefined) template.title = patch.title.trim() || template.title;
@@ -2215,6 +2124,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async deleteTemplate(id: string) {
+    this.assertOwnWorkspace("templates", id);
     await this.tick();
     const templates = this.wsTemplates();
     const idx = templates.findIndex((t) => t.id === id);
@@ -2251,6 +2161,7 @@ export class MockApiClient implements ApiClient {
 
   async getConversation(id: string) {
     await this.tick();
+    this.assertOwnWorkspace("conversations", id);
     const p = this.part();
     const conversation = p.conversations.find((c) => c.id === id);
     if (!conversation) return null;
@@ -2278,6 +2189,7 @@ export class MockApiClient implements ApiClient {
 
   async getContact(id: string) {
     await this.tick();
+    this.assertOwnWorkspace("contacts", id);
     const p = this.part();
     const contact = p.contacts.find((c) => c.id === id);
     if (!contact) return null;
@@ -2297,6 +2209,7 @@ export class MockApiClient implements ApiClient {
 
   async getBulkJob(id: string) {
     await this.tick();
+    this.assertOwnWorkspace("jobs", id);
     const seeded = this.wsJobs().find((j) => j.id === id);
     if (seeded) return structuredClone({ job: seeded, recipients: seeded.recipients });
     const p = this.part();
@@ -2377,8 +2290,7 @@ export class MockApiClient implements ApiClient {
     this.emit({ type: "chat", conversationId: p.workspace.id });
 
     // If a teammate is @mentioned, they answer shortly after (live demo).
-    for (const member of this.memberships.filter((m) => m.workspaceId === p.workspace.id)) {
-      const user = this.users.find((u) => u.id === member.userId);
+    for (const user of this.users.filter((u) => u.workspaceId === p.workspace.id)) {
       const firstName = user?.displayName.split(" ")[0];
       if (user && firstName && input.body.toLowerCase().includes(`@${firstName.toLowerCase()}`) && user.id !== me?.id) {
         setTimeout(() => {
