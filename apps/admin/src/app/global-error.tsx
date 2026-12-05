@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
   return (
     <main style={{ display: "grid", placeItems: "center", minHeight: "100vh", background: "#f1f4f8" }}>
@@ -8,7 +10,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
         <h1 style={{ fontSize: 15, fontWeight: 600 }}>Something broke on this screen</h1>
         <p style={{ marginTop: 4, fontSize: 12, color: "#5d6878", fontFamily: "monospace" }}>{error.message || "Unknown error"}</p>
         <p style={{ marginTop: 12, fontSize: 13 }}>
-          <a href="/admin/dashboard" style={{ color: "#0b6fd9" }}>Back to the dashboard</a>
+          <Link href="/dashboard" style={{ color: "#0b6fd9" }}>Back to the dashboard</Link>
         </p>
       </div>
     </main>

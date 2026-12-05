@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ToastProvider, AppEntryOverlay } from "@sms/ui";
 import { WorkspaceProvider, useWorkspace } from "@/components/shell/workspace-context";
@@ -15,7 +16,7 @@ function Opening({ line }: { line: string }) {
         <div className="mx-auto mb-4 size-10 rounded-lg bg-electric-blue" />
         <p className="text-[14px]">{line}</p>
         <p className="mt-2 text-[13px] text-text-secondary">
-          Not signed in? <a href="/login" className="text-blue-strong hover:underline">Sign in</a> — the 6-digit
+          Not signed in? <Link href="/login" className="text-blue-strong hover:underline">Sign in</Link> — the 6-digit
           code shows in a blue banner on the sign-in page (mock email).
         </p>
       </div>

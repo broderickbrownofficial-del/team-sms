@@ -66,3 +66,9 @@ export const D = {
   base: 0.25,
   slow: 0.4,
 };
+
+
+/** The static-site base path (pages mode); empty in normal builds. */
+export function basePath(): string {
+  return process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+}

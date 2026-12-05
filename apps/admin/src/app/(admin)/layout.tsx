@@ -14,12 +14,13 @@ import {
   Users,
 } from "lucide-react";
 import { getApiClient } from "@sms/mock";
-import { Avatar } from "@sms/ui";
-import { ToastProvider, MotionProvider } from "@sms/ui";
+import { Avatar, ToastProvider, MotionProvider } from "@sms/ui";
+import { siteBase } from "@/lib/site-base";
 
 const TEAM_URL = process.env.NEXT_PUBLIC_TEAM_URL ?? ""; // same origin: the web app rewrites /admin/* here
 
 function Shell({ children }: { children: React.ReactNode }) {
+  const siteRoot = siteBase();
   const pathname = usePathname();
   const [me, setMe] = useState<{ displayName: string; email: string; role: string } | null>(null);
   const [checked, setChecked] = useState(false);
@@ -31,18 +32,18 @@ function Shell({ children }: { children: React.ReactNode }) {
       .then((m) => {
         if (!m) {
           // Signed out → the team app's sign-in, then back here.
-          window.location.href = `${TEAM_URL}/login?next=${encodeURIComponent("/admin" + (pathname === "/" ? "" : pathname))}`;
+          window.location.href = `${TEAM_URL}${siteRoot}/login?next=${encodeURIComponent(pathname)}`;
           return;
         }
         if (m.role !== "OWNER" && m.role !== "ADMIN") {
           // Agents never see the admin panel.
-          window.location.href = `${TEAM_URL}/inbox`;
+          window.location.href = `${TEAM_URL}${siteRoot}/inbox`;
           return;
         }
         setMe(m);
       })
       .catch(() => {
-        window.location.href = `${TEAM_URL}/login?next=${encodeURIComponent("/admin" + (pathname === "/" ? "" : pathname))}`;
+        window.location.href = `${TEAM_URL}${siteRoot}/login?next=${encodeURIComponent(pathname)}`;
       })
       .finally(() => setChecked(true));
   }, [pathname]);
@@ -95,7 +96,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           aria-label="Sign out"
           onClick={async () => {
             await getApiClient().signOut();
-            window.location.href = `${TEAM_URL}/login`;
+            window.location.href = `${TEAM_URL}${siteRoot}/login`;
           }}
           className="flex w-[72px] flex-col items-center gap-0.5 rounded-sidebar py-2 text-text-secondary transition-colors hover:text-white"
         >

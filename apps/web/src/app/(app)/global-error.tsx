@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
