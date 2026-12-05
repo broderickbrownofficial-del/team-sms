@@ -16,7 +16,9 @@ export class EventsGateway {
 
   attach(server: Server, guard: SessionGuard): void {
     this.server = server;
+    this.logger.log("gateway attached — waiting for sockets");
     server.on("connection", async (socket) => {
+      this.logger.log(`socket connecting (${socket.id})`);
       // The browser connects with credentials; the session cookie identifies it.
       const cookie = socket.handshake.headers.cookie ?? "";
       const token = /sms_session=([^;]+)/.exec(cookie)?.[1];
@@ -36,7 +38,8 @@ export class EventsGateway {
     this.subscriber = new IORedis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: null });
     this.subscriber.connect().catch(() => {});
     this.subscriber.subscribe("ws-events", (err) => {
-      if (err) return;
+      if (err) this.logger.error(`subscribe failed: ${String(err)}`);
+      else this.logger.log("subscribed to ws-events");
     });
     this.subscriber.on("message", (_channel, message) => {
       try {
