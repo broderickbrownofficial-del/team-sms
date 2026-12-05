@@ -86,6 +86,11 @@ jobs:
       - name: Build shared package
         run: pnpm --filter @sms/shared build
 
+      - name: Generate the Prisma client
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+        run: pnpm --filter @sms/api exec prisma generate
+
       - name: Migrate + seed + create the Owner
         env:
           DATABASE_URL: postgresql://sms:sms@localhost:5432/sms
