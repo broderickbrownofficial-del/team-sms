@@ -93,10 +93,14 @@ export class BulkService {
     });
     if (preview.finalCount === 0) throw new BadRequestException("No recipients remain after removing opted-out, blocked and duplicates.");
 
-    // The campaign sends through the workspace's channel (bulk service preferred).
+    // The campaign sends through the workspace's channel: a CONNECTED one
+    // (credentials on file) — bulk service first, then a number channel.
     const channel =
       (await this.prisma.channel.findFirst({
-        where: { workspaceId: session.workspaceId!, type: "SMS_TWILIO_MESSAGING_SERVICE" as never },
+        where: { workspaceId: session.workspaceId!, type: "SMS_TWILIO_MESSAGING_SERVICE" as never, credentialsEnc: { not: null } },
+      })) ??
+      (await this.prisma.channel.findFirst({
+        where: { workspaceId: session.workspaceId!, credentialsEnc: { not: null }, number: { not: null } },
       })) ??
       (await this.prisma.channel.findFirst({ where: { workspaceId: session.workspaceId! } }));
     if (!channel) throw new BadRequestException("Connect a number first (Settings › Channels).");

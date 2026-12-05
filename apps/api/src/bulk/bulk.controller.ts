@@ -14,6 +14,7 @@ export class BulkController {
   }
 
   @Post("jobs")
+  @HttpCode(200)
   async createJob(
     @Req() req: RequestWithUser,
     @Body() body: {
