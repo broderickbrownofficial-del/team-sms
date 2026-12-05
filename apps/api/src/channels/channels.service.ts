@@ -182,7 +182,7 @@ export class ChannelsService {
       await this.prisma.channel.update({ where: { id }, data: { name: patch.label.trim() || channel.name } });
       await this.audit.write(session.workspaceId, session.id, "channel", "Channel renamed.");
     }
-    return this.get(session.workspaceId, id);
+    return this.get(session, id);
   }
 
   /** Re-encrypt fresh credentials; masked values ("••••") keep the stored ones. */
@@ -207,7 +207,7 @@ export class ChannelsService {
       data: { credentialsEnc: encryptSecret(JSON.stringify(credentials)) },
     });
     await this.audit.write(session.workspaceId, session.id, "channel-auth", `Channel ${channel.name} credentials updated.`);
-    return this.get(session.workspaceId, id);
+    return this.get(session, id);
   }
 
   async delete(session: SessionLike, id: string, confirmNumber?: string): Promise<void> {
