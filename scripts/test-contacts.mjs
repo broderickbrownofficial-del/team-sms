@@ -184,7 +184,7 @@ async function main() {
   const helpStatus = await signedInbound({ MessageSid: `SM_HELP_${Date.now()}`, From: keywordPhone, To: "+15550100999", Body: "HELP" });
   check("HELP webhook accepted", helpStatus === 200, `got ${helpStatus}`);
   const helpReply = await poll(
-    `SELECT m.body FROM "Message" m JOIN "Contact" ct ON ct.id = m."contactId" WHERE ct.phone = $1 AND m.direction = 'OUTBOUND'`,
+    `SELECT m.body FROM "Message" m JOIN "Conversation" cv ON cv.id = m."conversationId" JOIN "Contact" ct ON ct.id = cv."contactId" WHERE ct.phone = $1 AND m.direction = 'OUTBOUND'`,
     ["+" + keywordPhone],
     (r) => r?.body?.includes("STOP"),
   );
