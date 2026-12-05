@@ -91,6 +91,7 @@ async function main() {
       body: "Bulk test message to {{CUSTOMER_NAME}}",
       duplicatesAllowed: false,
       schedule: { at: null, dripCount: null, dripMinutes: null, windowStart: null, windowEnd: null, windowOff: true },
+      recipients: rows,
     },
   });
   check("campaign created → 200 RUNNING", created.status === 200 && created.json?.status === "RUNNING", `got ${created.status} ${JSON.stringify(created.json).slice(0, 200)}`);
