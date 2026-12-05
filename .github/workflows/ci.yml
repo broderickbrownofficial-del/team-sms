@@ -53,4 +53,6 @@ jobs:
         run: pnpm run build:pages
 
       - name: E2E (pages-mode redirect loop)
-        run: pnpm run test:e2e
+        run: |
+          pnpm exec playwright install chromium --with-deps
+          pnpm run test:e2e
