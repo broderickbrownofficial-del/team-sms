@@ -150,7 +150,7 @@ async function main() {
 
   // no duplicates: every (jobId, phone) has ONE message; provider ids unique per phone
   const dupCheck = await q(
-    `SELECT phone, count(*)::int AS n FROM "Message" WHERE "bulkJobId" = $1 GROUP BY phone HAVING count(*) > 1`,
+    `SELECT "to" AS phone, count(*)::int AS n FROM "Message" WHERE "bulkJobId" = $1 GROUP BY "to" HAVING count(*) > 1`,
     [jobId],
   );
   check("no duplicate messages per number", dupCheck.rows.length === 0, `dups=${dupCheck.rows.length}`);
