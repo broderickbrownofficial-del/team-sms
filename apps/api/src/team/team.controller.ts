@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   HttpCode,
+  HttpException,
   Param,
   Patch,
   Post,
@@ -25,9 +26,7 @@ function assertCanManageRole(actorRole: string, targetRole: string): void {
 }
 
 function httpError(status: number, message: string): never {
-  const err = new Error(message);
-  (err as Error & { status?: number }).status = status;
-  throw err;
+  throw new HttpException(message, status);
 }
 
 @UseGuards(SessionGuard)

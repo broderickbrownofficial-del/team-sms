@@ -18,11 +18,13 @@ export class AuthController {
   }
 
   @Post("auth/sign-in")
+  @HttpCode(200)
   async signIn(@Req() req: RequestWithUser, @Body() body: { email: string; password: string }) {
     return this.auth.beginSignIn(body.email, "PASSWORD", { ip: req.ip });
   }
 
   @Post("auth/google")
+  @HttpCode(200)
   async signInWithGoogle(@Req() req: RequestWithUser, @Body() body: { email: string }) {
     // Google sign-in only works for an ACTIVE member (SPEC › Access).
     // The ID token is verified server-side when real OAuth lands.
@@ -30,6 +32,7 @@ export class AuthController {
   }
 
   @Post("auth/verify")
+  @HttpCode(200)
   async verify(
     @Req() req: RequestWithUser,
     @Res({ passthrough: true }) res: Response,

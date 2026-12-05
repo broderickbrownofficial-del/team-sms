@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { HttpException, Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "./audit.service";
 
@@ -36,15 +36,11 @@ export class AuthService {
 
   /** Unknown email and wrong password get the SAME generic 401 — no probing. */
   generic(): never {
-    const err = new Error("Not authorised. Check your email and password.");
-    (err as Error & { status?: number }).status = 401;
-    throw err;
+    throw new HttpException("Not authorised. Check your email and password.", 401);
   }
 
   private locked(seconds: number): never {
-    const err = new Error(`Too many attempts. Try again in ${seconds}s.`);
-    (err as Error & { status?: number }).status = 423;
-    throw err;
+    throw new HttpException(`Too many attempts. Try again in ${seconds}s.`, 423);
   }
 
   // ---------- rate limiting (per email, per API process) ----------
@@ -116,9 +112,7 @@ export class AuthService {
           await this.prisma.emailCode.update({ where: { id: row.id }, data: { attempts } });
         }
       }
-      const err = new Error("Wrong or expired code.");
-      (err as Error & { status?: number }).status = 401;
-      throw err;
+      throw new HttpException("Wrong or expired code.", 401);
     }
     await this.prisma.emailCode.update({ where: { id: row.id }, data: { usedAt: new Date() } });
     const user = await this.prisma.user.findUnique({ where: { email: clean } });
