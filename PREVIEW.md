@@ -31,8 +31,8 @@ pnpm preview:share
 `pnpm build:pages` produces a static export in `site-out/` (team app at the root, admin panel under `/admin`).
 GitHub Actions publishes it on every push to `main` (see `.github/workflows/pages.yml`):
 
-- One-time setup: GitHub repo → **Settings → Pages → Build and deployment → Source: GitHub Actions**. The next push to `main` (or a manual "Run workflow" on the `pages` workflow) publishes it.
-- URL: `https://<github-username>.github.io/<repo-name>/`
+- One-time setup: done — Pages source is set to **GitHub Actions**; every push to `main` republishes it.
+- URL: **https://broderickbrownofficial-del.github.io/team-sms/**
 - The Pages build is a PREVIEW ONLY: static export, mock client with data saved in each tester's browser localStorage (a "Reset preview data" item in the user menu clears it), a "Preview — test data only, nothing is sent" banner on every page, FakeProvider only. The normal build and production config are unchanged.
 
 ## Ports in development
