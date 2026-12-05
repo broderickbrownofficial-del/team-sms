@@ -23,6 +23,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Prisma schema (validate + client)
+        # validate/generate never connect — the URL just has to be defined
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
         run: |
           pnpm --filter @sms/api exec prisma validate
           pnpm --filter @sms/api exec prisma generate
