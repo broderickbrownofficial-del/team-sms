@@ -54,6 +54,7 @@ export class ContactsController {
   }
 
   @Post("lists")
+  @HttpCode(200)
   async createList(@Req() req: RequestWithUser, @Body() body: { name: string }) {
     return this.contacts.createList(req.user.workspaceId, body.name);
   }
@@ -93,6 +94,7 @@ export class ContactsController {
   // ---------- import (background; SPEC › Contacts) ----------
 
   @Post("contacts/import")
+  @HttpCode(200)
   async import(
     @Req() req: RequestWithUser,
     @Body() body: { listId?: string | null; rows: Array<{ name?: string; phone: string; custom?: Record<string, string> }> },

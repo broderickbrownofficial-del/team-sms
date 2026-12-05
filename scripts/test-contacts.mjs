@@ -41,8 +41,9 @@ async function login(email, password) {
 }
 
 function randomPhone(i) {
-  // E.164 US numbers, unique per row.
-  return `+1555${String(7000000 + i).slice(0, 7)}`;
+  // Valid US numbers (area code 201), unique per row. 555-range numbers are
+  // rejected by libphonenumber as fictional.
+  return `+1201${String(5550000 + i).slice(0, 7)}`;
 }
 
 async function main() {
