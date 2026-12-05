@@ -66,7 +66,19 @@ async function main() {
   const agent = await login(AGENT.email, AGENT.password);
   check("agent signs in", agent.status === 200 && !!agent.sessionCookie, `got ${agent.status}`);
 
-  // a conversation to talk in (compose from the owner)
+  // a conversation to talk in — make the FAKE channel the workspace's number
+  // (the seed channel has no credentials, and real Twilio isn't reachable in CI)
+  const requireApiEarly = createRequire(new URL("../apps/api/package.json", import.meta.url));
+  const { Client: PgEarly } = requireApiEarly("pg");
+  const dbEarly = new PgEarly({ connectionString: process.env.DATABASE_URL });
+  await dbEarly.connect();
+  await dbEarly.query(`UPDATE "Channel" SET number = NULL WHERE "credentialsEnc" IS NULL`);
+  await dbEarly.query(
+    `INSERT INTO "Channel" (id, "workspaceId", type, name, number, config, "updatedAt")
+     VALUES ('ch-fake-live', 'ws-hq', 'FAKE', 'Fake live', '+15550100700', '{}', now())
+     ON CONFLICT (id) DO NOTHING`,
+  );
+  await dbEarly.end();
   const sent = await call("/api/v1/compose", {
     method: "POST", cookie: owner.sessionCookie,
     body: { to: "+12015559001", name: "Live Test", body: "hello live world" },

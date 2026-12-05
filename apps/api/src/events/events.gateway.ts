@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { Server } from "socket.io";
 import IORedis from "ioredis";
 import { SessionGuard } from "../auth/session.guard";
@@ -10,6 +10,7 @@ import { SessionGuard } from "../auth/session.guard";
  */
 @Injectable()
 export class EventsGateway {
+  private readonly logger = new Logger(EventsGateway.name);
   private server: Server | null = null;
   private subscriber: IORedis | null = null;
 
@@ -21,10 +22,12 @@ export class EventsGateway {
       const token = /sms_session=([^;]+)/.exec(cookie)?.[1];
       const user = await guard.canConnect(token);
       if (!user) {
+        this.logger.warn(`socket auth failed — disconnecting (${socket.id})`);
         socket.disconnect(true);
         return;
       }
       if (user.workspaceId) socket.join(`ws:${user.workspaceId}`);
+      this.logger.log(`socket ${socket.id} joined ws:${user.workspaceId}`);
       socket.on("disconnect", () => {});
     });
 
@@ -38,6 +41,7 @@ export class EventsGateway {
     this.subscriber.on("message", (_channel, message) => {
       try {
         const { workspaceId, event, data } = JSON.parse(message) as { workspaceId: string; event: string; data: unknown };
+        this.logger.log(`relay ${event} → ws:${workspaceId}`);
         this.server?.to(`ws:${workspaceId}`).emit(event, data);
       } catch {
         /* ignore malformed */
