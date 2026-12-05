@@ -115,7 +115,7 @@ async function main() {
   const second = await postTwilioWebhook(CHANNEL_ID, inboundParams);
   check("duplicate delivery answered 200", second === 200, `got ${second}`);
   await new Promise((r) => setTimeout(r, 2000)); // worker processes
-  const eventCount = await db.query(`SELECT count(*)::int AS n FROM "WebhookEvent" WHERE "providerEventId" = $1`, ["SM_TEST_INBOUND"]);
+  const eventCount = await db.query(`SELECT count(*)::int AS n FROM "WebhookEvent" WHERE "providerEventId" LIKE $1`, ["SM_TEST_INBOUND%"]);
   check("duplicate ignored (one event row)", eventCount.rows[0].n === 1, `rows=${eventCount.rows[0].n}`);
   const msgCount = await db.query(`SELECT count(*)::int AS n FROM "Message" WHERE "providerMessageId" = $1`, ["SM_TEST_INBOUND"]);
   check("duplicate ignored (one message)", msgCount.rows[0].n === 1, `rows=${msgCount.rows[0].n}`);
