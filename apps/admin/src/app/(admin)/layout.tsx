@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import {
   BarChart3,
   Building2,
@@ -19,11 +19,20 @@ import { siteBase } from "@/lib/site-base";
 
 const TEAM_URL = process.env.NEXT_PUBLIC_TEAM_URL ?? ""; // same origin: the web app rewrites /admin/* here
 
+/** Layout effect on the client (flips cached state before first paint), effect on the server. */
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 function Shell({ children }: { children: React.ReactNode }) {
   const siteRoot = siteBase();
   const pathname = usePathname();
+  // First render matches the server (null) — then flip to the remembered
+  // session before first paint (no blank flash); getMe() still validates.
   const [me, setMe] = useState<{ displayName: string; email: string; role: string } | null>(null);
   const [checked, setChecked] = useState(false);
+  useIsoLayoutEffect(() => {
+    const cached = getApiClient().peekMe();
+    if (cached) setMe(cached);
+  }, []);
 
   useEffect(() => {
     // Static-hosting deep links: the 404 stub stashed /admin/<route> — go there once.
@@ -59,7 +68,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       .finally(() => setChecked(true));
   }, [pathname]);
 
-  if (!checked || !me) return null;
+  if (!me) return null;
 
   const isOwner = me.role === "OWNER";
   const items = [

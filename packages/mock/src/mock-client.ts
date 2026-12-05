@@ -1052,6 +1052,16 @@ export class MockApiClient implements ApiClient {
     return this.signedIn && me ? { ...me } : null;
   }
 
+  /** Synchronous — no delay, no error simulation. Null when signed out. */
+  peekMe() {
+    return this.signedIn ? this.me() : null;
+  }
+
+  /** Synchronous — the remembered workspace, or null when signed out. */
+  peekWorkspaceId() {
+    return this.signedIn ? this.currentWorkspaceId : null;
+  }
+
   async signIn(email: string, password: string) {
     await this.tick();
     this.checkLock();

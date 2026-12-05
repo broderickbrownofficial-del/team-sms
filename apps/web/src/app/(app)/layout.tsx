@@ -23,9 +23,37 @@ function Opening({ line, linkHref = "/login", linkLabel = "Sign in" }: { line: s
   );
 }
 
+/** The real app chrome — also used while the session/workspace resolve, so the
+ *  prerendered HTML shows the app (never a "please wait" card). */
+function Shell({ children = null, skeleton = false }: { children?: React.ReactNode; skeleton?: boolean }) {
+  return (
+    <div className="min-h-screen bg-cloud-grey">
+      <Sidebar />
+      <div className="pl-[84px]">
+        <TopBar />
+        <main className="p-6">
+          {skeleton ? (
+            <div className="space-y-4" aria-hidden>
+              <div className="h-7 w-56 rounded-btn bg-border-1/50" />
+              <div className="h-24 rounded-card bg-border-1/30" />
+              <div className="grid grid-cols-3 gap-4">
+                <div className="h-40 rounded-card bg-border-1/30" />
+                <div className="h-40 rounded-card bg-border-1/30" />
+                <div className="h-40 rounded-card bg-border-1/30" />
+              </div>
+              <div className="h-64 rounded-card bg-border-1/20" />
+            </div>
+          ) : (
+            children
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
 function Guard({ children }: { children: React.ReactNode }) {
   const { me, loading } = useMe();
-  const { workspaces, loading: wsLoading } = useWorkspace();
   const router = useRouter();
 
   useEffect(() => {
@@ -35,25 +63,17 @@ function Guard({ children }: { children: React.ReactNode }) {
     }
   }, [me, loading, router]);
 
-  // Never blank: every state shows a visible card, even before hydration.
-  if (loading) return <Opening line="Opening the workspace…" />;
+  // Never blank: the shell skeleton shows while the session resolves, and a
+  // sign-in card only for genuinely signed-out visitors (redirects away).
+  if (loading) return <Shell skeleton />;
   if (!me) return <Opening line="Sign in to continue." />;
-  return (
-    <div className="min-h-screen bg-cloud-grey">
-      <Sidebar />
-      <div className="pl-[84px]">
-        <TopBar />
-        <main className="p-6">{children}</main>
-      </div>
-    </div>
-  );
+  return <Shell>{children}</Shell>;
 }
 
 /** Everything below remounts when the workspace switches. */
 function WorkspaceKeyed({ children }: { children: React.ReactNode }) {
-  const { workspaceId, loading: wsLoading } = useWorkspace();
-  if (wsLoading || !workspaceId) return <Opening line="Opening the workspace…" />;
-  return <Fragment key={workspaceId}>{children}</Fragment>;
+  const { workspaceId } = useWorkspace();
+  return <Fragment key={workspaceId ?? "boot"}>{children}</Fragment>;
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {

@@ -1,8 +1,11 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import type { Workspace } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
+
+/** Layout effect on the client (flips cached state before first paint), effect on the server. */
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 interface WorkspaceState {
   workspaces: Array<Workspace & { unreadCount: number; current?: boolean }>;
@@ -24,6 +27,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [workspaces, setWorkspaces] = useState<WorkspaceState["workspaces"]>([]);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // First render matches the server (loading) — then flip to the remembered
+  // workspace synchronously before the browser paints (no "Opening…" flash).
+  useIsoLayoutEffect(() => {
+    const cached = getApiClient().peekWorkspaceId();
+    if (cached) {
+      setWorkspaceId(cached);
+      setLoading(false);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {

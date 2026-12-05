@@ -96,6 +96,11 @@ export interface BulkPreview {
 export interface ApiClient {
   /** The signed-in user, or null when signed out. */
   getMe(): Promise<User | null>;
+  /** Synchronous session peek so screens can render the shell instantly
+   *  (no fake delay) while getMe() reconciles in the background. */
+  peekMe(): User | null;
+  /** Synchronous peek of the remembered workspace (null when signed out). */
+  peekWorkspaceId(): string | null;
 
   // Access (docs/SPEC.md): invite-only, email code on every sign-in.
   signIn(email: string, password: string): Promise<SignInResult>;
