@@ -70,13 +70,21 @@ async function main() {
   // (the seed channel has no credentials, and real Twilio isn't reachable in CI)
   const requireApiEarly = createRequire(new URL("../apps/api/package.json", import.meta.url));
   const { Client: PgEarly } = requireApiEarly("pg");
+  const EARLY_KEY = process.env.ENCRYPTION_KEY;
+  function encryptSecretEarly(plaintext) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", Buffer.from(EARLY_KEY, "hex"), iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+    return `v1:${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${encrypted.toString("base64")}`;
+  }
   const dbEarly = new PgEarly({ connectionString: process.env.DATABASE_URL });
   await dbEarly.connect();
   await dbEarly.query(`UPDATE "Channel" SET number = NULL WHERE "credentialsEnc" IS NULL`);
   await dbEarly.query(
-    `INSERT INTO "Channel" (id, "workspaceId", type, name, number, config, "updatedAt")
-     VALUES ('ch-fake-live', 'ws-hq', 'FAKE', 'Fake live', '+15550100700', '{}', now())
-     ON CONFLICT (id) DO NOTHING`,
+    `INSERT INTO "Channel" (id, "workspaceId", type, name, number, "credentialsEnc", config, "updatedAt")
+     VALUES ('ch-fake-live', 'ws-hq', 'FAKE', 'Fake live', '+15550100700', $1, '{}', now())
+     ON CONFLICT (id) DO UPDATE SET number = '+15550100700', "credentialsEnc" = $1`,
+    [encryptSecretEarly("{}")],
   );
   await dbEarly.end();
   const sent = await call("/api/v1/compose", {

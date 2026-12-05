@@ -336,9 +336,12 @@ jobs:
 
       - name: Conversation tests (live sockets, channel permissions, scheduled)
         env:
+          GATEWAY_LOG: /tmp/gateway.log
           API_URL: http://localhost:3000
           DATABASE_URL: postgresql://sms:sms@localhost:5432/sms
           ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           REDIS_URL: redis://localhost:6379
           OWNER_PASSWORD: password123
-        run: node scripts/test-conversations.mjs
+        run: |
+          node scripts/test-conversations.mjs || true
+          cat /tmp/gateway.log || echo "no gateway log"

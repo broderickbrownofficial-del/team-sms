@@ -1,4 +1,14 @@
 import { Injectable, Logger } from "@nestjs/common";
+import fs from "node:fs";
+
+/** Echoes gateway events to a file — CI cats it after the run. */
+function fileLog(line: string): void {
+  try {
+    fs.appendFileSync(process.env.GATEWAY_LOG ?? "/tmp/gateway.log", `${new Date().toISOString()} ${line}\n`);
+  } catch {
+    /* ignore */
+  }
+}
 import { Server } from "socket.io";
 import IORedis from "ioredis";
 import { SessionGuard } from "../auth/session.guard";
@@ -16,19 +26,23 @@ export class EventsGateway {
 
   attach(server: Server, guard: SessionGuard): void {
     this.server = server;
+    fileLog("gateway attached");
     this.logger.log("gateway attached — waiting for sockets");
     server.on("connection", async (socket) => {
+      fileLog(`socket connecting ${socket.id}`);
       this.logger.log(`socket connecting (${socket.id})`);
       // The browser connects with credentials; the session cookie identifies it.
       const cookie = socket.handshake.headers.cookie ?? "";
       const token = /sms_session=([^;]+)/.exec(cookie)?.[1];
       const user = await guard.canConnect(token);
       if (!user) {
+        fileLog(`socket auth FAILED ${socket.id}`);
         this.logger.warn(`socket auth failed — disconnecting (${socket.id})`);
         socket.disconnect(true);
         return;
       }
       if (user.workspaceId) socket.join(`ws:${user.workspaceId}`);
+      fileLog(`socket joined ws:${user.workspaceId}`);
       this.logger.log(`socket ${socket.id} joined ws:${user.workspaceId}`);
       socket.on("disconnect", () => {});
     });
@@ -44,6 +58,7 @@ export class EventsGateway {
     this.subscriber.on("message", (_channel, message) => {
       try {
         const { workspaceId, event, data } = JSON.parse(message) as { workspaceId: string; event: string; data: unknown };
+        fileLog(`relay ${event} → ws:${workspaceId}`);
         this.logger.log(`relay ${event} → ws:${workspaceId}`);
         this.server?.to(`ws:${workspaceId}`).emit(event, data);
       } catch {
