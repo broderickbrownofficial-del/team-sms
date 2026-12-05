@@ -107,7 +107,7 @@ jobs:
           API_PORT: "3000"
         run: |
           pnpm --filter @sms/api exec nest build
-          node apps/api/dist/main.js &
+          node apps/api/dist/src/main.js &
           for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break || sleep 1; done
 
       - name: Auth + team tests

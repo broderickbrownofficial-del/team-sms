@@ -8,7 +8,10 @@
  * Run: DATABASE_URL=... node scripts/test-auth.mjs   (API running at API_URL)
  * The seed/create-owner must have run first (owner@example.com / password123).
  */
-import pg from "pg";
+import { createRequire } from "node:module";
+// pg is a dependency of the API app (pnpm resolves it there).
+const require = createRequire(new URL("../apps/api/package.json", import.meta.url));
+const { Client: PgClient } = require("pg");
 
 const API = process.env.API_URL ?? "http://localhost:3000";
 const OWNER = { email: "owner@example.com", password: process.env.OWNER_PASSWORD ?? "password123" };
@@ -61,7 +64,7 @@ async function main() {
   check("owner invites an Admin → 200", invite.status === 200 && invite.json?.role === "ADMIN", `got ${invite.status}`);
 
   // the accept token only exists in the DB (it went out "by email")
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  const db = new PgClient({ connectionString: process.env.DATABASE_URL });
   await db.connect();
   const tokenRow = await db.query(`SELECT "tokenHash" FROM "Invite" WHERE email = $1 AND status = 'PENDING'`, ["admin@example.com"]);
   const token = tokenRow.rows[0]?.tokenHash;
