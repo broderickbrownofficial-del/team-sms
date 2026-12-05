@@ -15,7 +15,7 @@ export class ChannelsController {
 
   @Get()
   async list(@Req() req: RequestWithUser) {
-    return this.channels.list(req.user.workspaceId);
+    return this.channels.list(req.user);
   }
 
   @Get("available-numbers")
@@ -25,7 +25,7 @@ export class ChannelsController {
 
   @Get(":id")
   async get(@Req() req: RequestWithUser, @Param("id") id: string) {
-    return this.channels.get(req.user.workspaceId, id);
+    return this.channels.get(req.user, id);
   }
 
   @Post()

@@ -26,6 +26,7 @@ export class ConversationsController {
   }
 
   @Post("conversations/:id/messages")
+  @HttpCode(200)
   async sendMessage(
     @Req() req: RequestWithUser,
     @Param("id") id: string,
@@ -69,6 +70,7 @@ export class ConversationsController {
   // ---------- compose + scheduled ----------
 
   @Post("compose")
+  @HttpCode(200)
   async compose(
     @Req() req: RequestWithUser,
     @Body() body: { to: string; name?: string; body: string; mediaUrls?: string[]; scheduledAt?: string },

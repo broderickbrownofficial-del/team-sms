@@ -218,7 +218,12 @@ export class ConversationsService {
       where: { workspaceId: session.workspaceId, contactId: contact.id, status: "INBOX" },
     });
     if (!conv) {
-      const channel = await this.prisma.channel.findFirst({ where: { workspaceId: session.workspaceId, number: { not: null } } });
+      // Prefer a CONNECTED channel (credentials on file) for new threads.
+      const channel =
+        (await this.prisma.channel.findFirst({
+          where: { workspaceId: session.workspaceId, number: { not: null }, credentialsEnc: { not: null } },
+        })) ??
+        (await this.prisma.channel.findFirst({ where: { workspaceId: session.workspaceId, number: { not: null } } }));
       conv = await this.prisma.conversation.create({
         data: { workspaceId: session.workspaceId, contactId: contact.id, channelId: channel?.id ?? channelFallbackId() },
       });
