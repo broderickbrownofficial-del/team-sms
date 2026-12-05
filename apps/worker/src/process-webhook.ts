@@ -200,19 +200,25 @@ async function optOut(
     where: { workspaceId, contactId, status: "INBOX" },
     data: { status: "ARCHIVED", archivedAt: now, unreadCount: 0 },
   });
-  // The opt-out text itself still lands in the thread for the audit trail.
-  await prisma.message.upsert({
-    where: { providerMessageId: String(providerEventId ?? `optout-${contactId}-${now.getTime()}`) },
-    update: {},
-    create: {
-      workspaceId,
-      conversationId: (await prisma.conversation.findFirst({ where: { workspaceId, contactId }, select: { id: true } }))?.id ?? "none",
-      direction: "INBOUND",
-      status: "RECEIVED",
-      body: rawText,
-      providerMessageId: String(providerEventId ?? `optout-${contactId}-${now.getTime()}`),
-    },
-  }).catch(() => {});
+  // The opt-out text itself still lands in the thread for the audit trail
+  // (only when a conversation already exists — a first STOP has none yet).
+  const thread = await prisma.conversation.findFirst({ where: { workspaceId, contactId }, select: { id: true } });
+  if (thread) {
+    await prisma.message
+      .upsert({
+        where: { providerMessageId: String(providerEventId ?? `optout-${contactId}-${now.getTime()}`) },
+        update: {},
+        create: {
+          workspaceId,
+          conversationId: thread.id,
+          direction: "INBOUND",
+          status: "RECEIVED",
+          body: rawText,
+          providerMessageId: String(providerEventId ?? `optout-${contactId}-${now.getTime()}`),
+        },
+      })
+      .catch(() => {});
+  }
 }
 
 /** START re-subscribes: clears the opt-out (SPEC › Access notes; SMS compliance). */
