@@ -93,7 +93,7 @@ async function main() {
       schedule: { at: null, dripCount: null, dripMinutes: null, windowStart: null, windowEnd: null, windowOff: true },
     },
   });
-  check("campaign created → 200 RUNNING", created.status === 200 && created.json?.status === "RUNNING", `got ${created.status}`);
+  check("campaign created → 200 RUNNING", created.status === 200 && created.json?.status === "RUNNING", `got ${created.status} ${JSON.stringify(created.json).slice(0, 200)}`);
   const jobId = created.json?.id;
   const recipientCount = created.json?.counts?.total ?? 0;
   check("one recipient per number (minus invalid+dup)", recipientCount === RECIPIENTS - 2, `total=${recipientCount}`);
