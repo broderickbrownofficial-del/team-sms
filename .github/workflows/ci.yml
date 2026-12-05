@@ -35,6 +35,10 @@ jobs:
           pnpm --filter @sms/web lint
           pnpm --filter @sms/admin lint
 
+      # Build first — @sms/mock and the apps resolve @sms/shared types from dist/.
+      - name: Build shared package
+        run: pnpm --filter @sms/shared build
+
       - name: Typecheck
         run: |
           pnpm --filter @sms/shared typecheck
