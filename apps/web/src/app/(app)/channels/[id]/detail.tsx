@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Check, Copy, RefreshCw, Trash2 } from "lucide-react";
 import type { Channel } from "@sms/shared";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getClient } from "@/lib/api/client";
 import { Badge } from "@sms/ui";
 import { Button } from "@sms/ui";
 import { ConfirmDialog } from "@sms/ui";
@@ -55,7 +55,7 @@ export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: ()
   const [busy, setBusy] = useState(false);
 
   function load() {
-    getApiClient()
+    getClient("channels")
       .getChannel(id)
       .then((c) => {
         setChannel(c);
@@ -179,7 +179,7 @@ export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: ()
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => run(() => getApiClient().refreshServiceSenders(id), "Sender list refreshed.", () => {})}
+                onClick={() => run(() => getClient("channels").refreshServiceSenders(id), "Sender list refreshed.", () => {})}
               >
                 <RefreshCw size={12} /> Refresh
               </Button>
@@ -211,7 +211,7 @@ export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: ()
         footer={
           <>
             <Button variant="ghost" onClick={() => setDetailsOpen(false)} disabled={busy}>Cancel</Button>
-            <Button variant="primary" disabled={busy || !label.trim()} onClick={() => run(() => getApiClient().updateChannelDetails(id, { label, number }), "Channel details saved.", () => setDetailsOpen(false))}>
+            <Button variant="primary" disabled={busy || !label.trim()} onClick={() => run(() => getClient("channels").updateChannelDetails(id, { label, number }), "Channel details saved.", () => setDetailsOpen(false))}>
               {busy ? "Saving…" : "Save"}
             </Button>
           </>
@@ -242,7 +242,7 @@ export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: ()
             <Button
               variant="primary"
               disabled={busy || (!accountSid && !authToken)}
-              onClick={() => run(() => getApiClient().updateChannelAuth(id, { accountSid: accountSid || undefined, authToken: authToken || undefined }), "Authentication details saved.", () => setAuthOpen(false))}
+              onClick={() => run(() => getClient("channels").updateChannelAuth(id, { accountSid: accountSid || undefined, authToken: authToken || undefined }), "Authentication details saved.", () => setAuthOpen(false))}
             >
               {busy ? "Saving…" : "Save"}
             </Button>
@@ -270,10 +270,10 @@ export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: ()
         footer={
           <>
             <Button variant="ghost" onClick={() => setForwardOpen(false)} disabled={busy}>Cancel</Button>
-            <Button variant="secondary" disabled={busy} onClick={() => run(() => getApiClient().setCallForwarding(id, null), "Call forwarding removed.", () => setForwardOpen(false))}>
+            <Button variant="secondary" disabled={busy} onClick={() => run(() => getClient("channels").setCallForwarding(id, null), "Call forwarding removed.", () => setForwardOpen(false))}>
               Remove forwarding
             </Button>
-            <Button variant="primary" disabled={busy || !forwardNumber.trim()} onClick={() => run(() => getApiClient().setCallForwarding(id, forwardNumber), "Call forwarding set.", () => setForwardOpen(false))}>
+            <Button variant="primary" disabled={busy || !forwardNumber.trim()} onClick={() => run(() => getClient("channels").setCallForwarding(id, forwardNumber), "Call forwarding set.", () => setForwardOpen(false))}>
               {busy ? "Saving…" : "Save"}
             </Button>
           </>
@@ -293,7 +293,7 @@ export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: ()
         footer={
           <>
             <Button variant="ghost" onClick={() => setSenderOpen(false)} disabled={busy}>Cancel</Button>
-            <Button variant="primary" disabled={busy || !senderId.trim()} onClick={() => run(() => getApiClient().setAlphanumericSender(id, senderId), "Alphanumeric sender set.", () => setSenderOpen(false))}>
+            <Button variant="primary" disabled={busy || !senderId.trim()} onClick={() => run(() => getClient("channels").setAlphanumericSender(id, senderId), "Alphanumeric sender set.", () => setSenderOpen(false))}>
               {busy ? "Saving…" : "Save"}
             </Button>
           </>
@@ -319,7 +319,7 @@ export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: ()
         busy={busy}
         onClose={() => setDeleteOpen(false)}
         onConfirm={() =>
-          run(() => getApiClient().deleteChannel(id, isBulk ? undefined : deleteText), "Channel deleted.", () => {
+          run(() => getClient("channels").deleteChannel(id, isBulk ? undefined : deleteText), "Channel deleted.", () => {
             setDeleteOpen(false);
             onBack?.();
           })

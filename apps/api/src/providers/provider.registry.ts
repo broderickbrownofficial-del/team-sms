@@ -1,33 +1,48 @@
-import { Injectable, ServiceUnavailableException } from "@nestjs/common";
-import {
-  ChannelType,
-  FakeProvider,
-  type ChannelRuntime,
-  type SmsProvider,
-} from "@sms/shared";
+import { Injectable } from "@nestjs/common";
+import { ChannelType, FakeProvider, type ChannelProvisioning, type ChannelRuntime, type SmsProvider } from "@sms/shared";
 import { decryptSecret } from "../common/crypto";
+import { SignalHouseProvider, newWebhookSecret } from "./signalhouse.provider";
+import { TelnyxProvider } from "./telnyx.provider";
+import { TwilioProvider } from "./twilio.provider";
 
 /**
  * Registry of provider adapters. Every channel type is an adapter behind the
  * same interface, so later providers don't change the inbox, contacts or
- * campaigns. Twilio arrives in build step 4; Telnyx later.
+ * campaigns. Each adapter also knows how to provision its own credentials:
+ * validate, list numbers and set webhook URLs (SPEC › Channels).
  */
 @Injectable()
 export class ProviderRegistry {
-  private readonly providers = new Map<string, SmsProvider>([
+  private readonly providers = new Map<string, SmsProvider & Partial<ChannelProvisioning>>([
     [ChannelType.FAKE, new FakeProvider()],
+    [ChannelType.SMS_TWILIO, new TwilioProvider()],
+    [ChannelType.SMS_TWILIO_MESSAGING_SERVICE, new TwilioProvider()],
+    [ChannelType.SMS_TELNYX, new TelnyxProvider()],
+    [ChannelType.SMS_SIGNALHOUSE, new SignalHouseProvider()],
   ]);
 
   get(kind: string): SmsProvider {
     const provider = this.providers.get(kind);
     if (!provider) {
-      throw new ServiceUnavailableException(`Provider ${kind} is not available yet`);
+      throw new Error(`Provider ${kind} is not available yet`);
     }
     return provider;
   }
 
+  /** Provisioning capability, or null for providers that don't support it. */
+  provisioning(kind: string): ChannelProvisioning | null {
+    const provider = this.providers.get(kind);
+    if (!provider || typeof provider.validateCredentials !== "function") return null;
+    return provider as ChannelProvisioning;
+  }
+
   register(kind: string, provider: SmsProvider): void {
     this.providers.set(kind, provider);
+  }
+
+  /** A fresh secret for per-channel webhook signing (SignalHouse). */
+  newWebhookSecret(): string {
+    return newWebhookSecret();
   }
 
   /**

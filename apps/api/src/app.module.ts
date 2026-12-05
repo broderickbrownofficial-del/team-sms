@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { AuthModule } from "./auth/auth.module";
 import { HealthModule } from "./health/health.module";
 import { PrismaModule } from "./prisma/prisma.module";
+import { ChannelsModule } from "./channels/channels.module";
 import { ProvidersModule } from "./providers/providers.module";
 import { TeamModule } from "./team/team.module";
 
@@ -14,6 +15,7 @@ import { TeamModule } from "./team/team.module";
     TeamModule,
     HealthModule,
     ProvidersModule,
+    ChannelsModule,
   ],
 })
 export class AppModule {}

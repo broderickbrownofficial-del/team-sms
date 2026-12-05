@@ -1,14 +1,16 @@
 import "dotenv/config";
-import { Worker, type Job } from "bullmq";
+import { Job, Worker } from "bullmq";
 import IORedis from "ioredis";
 import { QUEUES, type BulkJobData, type OutboundJobData } from "@sms/shared";
+import { processWebhookEvent } from "./process-webhook";
 
 /**
  * Background worker in its own container, so bulk sends survive restarts and
  * browser closes. Processors fill in as build steps land:
- *   - outbound-messages: single sends (compose / auto actions)   [step 6-7]
- *   - bulk-jobs: bulk send fan-out with throttling and pause     [step 8]
- *   - email: notifications via SMTP/Mailpit                      [step 10]
+ *   - webhook-events: inbound messages + delivery receipts  [channels step]
+ *   - outbound-messages: single sends (compose / auto actions) [step 6-7]
+ *   - bulk-jobs: bulk send fan-out with throttling and pause    [step 8]
+ *   - email: notifications via SMTP/Mailpit                     [step 10]
  */
 
 const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
@@ -17,6 +19,15 @@ const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
 function log(queue: string, job: Job): void {
   console.log(`[${new Date().toISOString()}] ${queue} job ${job.id} received:`, job.data);
 }
+
+new Worker<{ eventId: string }>(
+  "webhook-events",
+  async (job) => {
+    log("webhook-events", job);
+    await processWebhookEvent(job.data.eventId);
+  },
+  { connection },
+);
 
 new Worker<OutboundJobData>(
   QUEUES.outbound,
@@ -39,7 +50,7 @@ new Worker<BulkJobData>(
 );
 
 console.log("Worker connected to", redisUrl);
-console.log("Queues:", Object.values(QUEUES).join(", "));
+console.log("Queues: webhook-events,", Object.values(QUEUES).join(", "));
 
 async function shutdown() {
   console.log("Worker shutting down…");

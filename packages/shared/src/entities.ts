@@ -197,6 +197,9 @@ export interface Channel {
   messagingServiceSid: string | null;
   /** Read-only, used when calling our API, e.g. twlo_18887821117. */
   channelKey: string;
+  /** 10DLC / toll-free verification state. */
+  registrationStatus?: string;
+  status?: "ACTIVE" | "PAUSED";
   /** Mock placeholders: ACxxxxxxxx / MGxxxxxxxx — real values encrypted in Part 2. */
   accountSid: string | null;
   authToken: string | null;

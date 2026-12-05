@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, Plus, ShieldX } from "lucide-react";
 import type { Channel } from "@sms/shared";
-import { ApiError, getApiClient, siteBase as sb } from "@/lib/api/client";
+import { ApiError, getClient, siteBase as sb } from "@/lib/api/client";
 import { useRouteId, writeRouteId } from "@/lib/route";
 import { ChannelDetail } from "./[id]/detail";
 import { Button } from "@sms/ui";
@@ -28,7 +28,7 @@ export default function ChannelsPage() {
   }, [routeId]);
 
   useEffect(() => {
-    getApiClient()
+    getClient("channels")
       .listChannels()
       .then(setChannels)
       .catch((e) => setDenied(e instanceof ApiError && e.status === 403));

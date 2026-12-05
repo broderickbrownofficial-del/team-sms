@@ -2,6 +2,8 @@
 
 import { ApiError, type ApiClient } from "@sms/mock";
 import type {
+  Channel,
+  ChannelProviderType,
   Conversation,
   ConversationStatus,
   Contact,

@@ -340,18 +340,19 @@ enum ConversationStatus {
 }
 
 model Conversation {
-  id            String             @id @default(uuid())
-  workspaceId   String
-  contactId     String
-  channelId     String
-  status        ConversationStatus @default(INBOX)
-  assignedToId  String?
-  unreadCount   Int                @default(0)
-  lastMessageAt DateTime?
-  archivedAt    DateTime?
-  trashedAt     DateTime?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  id                 String             @id @default(uuid())
+  workspaceId        String
+  contactId          String
+  channelId          String
+  status             ConversationStatus @default(INBOX)
+  assignedToId       String?
+  unreadCount        Int                @default(0)
+  lastMessageAt      DateTime?
+  lastMessagePreview String?
+  archivedAt         DateTime?
+  trashedAt          DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
   workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   contact    Contact    @relation(fields: [contactId], references: [id])
@@ -388,6 +389,8 @@ model Message {
   direction         MessageDirection
   status            MessageStatus    @default(QUEUED)
   body              String
+  /// Recipient E.164 (outbound) / channel number (inbound).
+  to                String?
   media             Json?
   senderUserId      String?
   senderName        String?

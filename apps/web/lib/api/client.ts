@@ -34,6 +34,17 @@ const WIRED: Partial<Record<FeatureArea, ReadonlyArray<keyof ApiClient>>> = {
     "assignConversation",
   ],
   compose: ["composeSend"],
+  channels: [
+    "listChannels",
+    "getChannel",
+    "listAvailableNumbers",
+    "connectChannel",
+    "updateChannelDetails",
+    "updateChannelAuth",
+    "setCallForwarding",
+    "setAlphanumericSender",
+    "deleteChannel",
+  ],
   settings: [
     "listTeam",
     "listInvites",
