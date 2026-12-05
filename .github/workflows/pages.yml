@@ -33,15 +33,7 @@ jobs:
         env:
           PREVIEW_PAGES: "1"
           REPO_NAME: ${{ github.event.repository.name }}
-        run: |
-          pnpm --filter @sms/shared build
-          pnpm --filter @sms/admin build
-          pnpm --filter @sms/web build
-          mkdir -p site-out
-          cp -r apps/web/out/* site-out/
-          mkdir -p site-out/admin
-          cp -r apps/admin/out/* site-out/admin/
-          touch site-out/.nojekyll
+        run: bash scripts/build-pages.sh
 
       - uses: actions/upload-pages-artifact@v3
         with:
