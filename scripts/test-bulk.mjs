@@ -59,7 +59,7 @@ async function main() {
     const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
     return `v1:${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${encrypted.toString("base64")}`;
   }
-  const db = new PgClient({ connectionString: process.env.DATABASE_URL });
+  let db = new PgClient({ connectionString: process.env.DATABASE_URL });
   await db.connect();
   await db.query(`UPDATE "Channel" SET number = NULL WHERE type = 'FAKE' AND "credentialsEnc" IS NULL`);
   await db.query(
