@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { IconButton } from "./icon-button";
@@ -17,6 +18,22 @@ export function Modal({ open, onClose, title, children, footer }: ModalProps) {
   const { reduced } = useMotionPrefs();
   const osReduced = useReducedMotion() ?? false;
   const animate = !(reduced || osReduced);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const restoreRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    restoreRef.current = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      restoreRef.current?.focus?.();
+    };
+  }, [open, onClose]);
 
   return (
     <AnimatePresence>
@@ -34,6 +51,8 @@ export function Modal({ open, onClose, title, children, footer }: ModalProps) {
           <motion.div
             role="dialog"
             aria-label={title}
+            tabIndex={-1}
+            ref={panelRef}
             initial={animate ? { opacity: 0, scale: 0.96, y: 6 } : false}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={animate ? { opacity: 0, scale: 0.96, y: 6 } : undefined}

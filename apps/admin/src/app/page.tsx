@@ -1,6 +1,10 @@
-import { redirect } from "next/navigation";
+"use client";
 
-// With basePath /admin this serves app.<domain>/admin → /admin/dashboard.
+import { useEffect } from "react";
+
 export default function AdminIndex() {
-  redirect("/dashboard");
+  useEffect(() => {
+    window.location.replace("/dashboard");
+  }, []);
+  return null;
 }

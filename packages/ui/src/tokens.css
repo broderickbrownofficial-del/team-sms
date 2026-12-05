@@ -25,3 +25,10 @@
   --radius-sidebar: 8px;
   --radius-bubble: 12px;
 }
+
+/* Keyboard focus: visible ring for keyboard users only. */
+:focus-visible {
+  outline: 2px solid var(--color-electric-blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

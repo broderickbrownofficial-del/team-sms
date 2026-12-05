@@ -2,6 +2,7 @@ import { normalizePhone } from "@sms/shared";
 import { resolveTemplate } from "@sms/shared";
 import { minutesAgo, mulberry32, sleep } from "./util";
 import { safeStorage } from "./storage";
+import { SNAPSHOT_KEY, rebuildPartitionStats } from "./snapshot";
 import { seed, type Partition } from "./seed";
 import type {
   Channel,
@@ -139,6 +140,12 @@ export class MockApiClient implements ApiClient {
   constructor() {
     let stored: string | null = null;
     if (typeof window !== "undefined") {
+      // Pages-mode preview: restore everything testers created and keep saving.
+      if (process.env.NEXT_PUBLIC_PREVIEW_PAGES === "1") {
+        this.restoreSnapshot();
+        setInterval(() => this.persistSnapshot(), 4000);
+        window.addEventListener("beforeunload", () => this.persistSnapshot());
+      }
       stored = safeStorage.get(WS_STORAGE_KEY);
       // Session stands in for the real signed-in cookie after a reload.
       const savedUser = safeStorage.get(MockApiClient.SESSION_KEY);
@@ -338,6 +345,103 @@ export class MockApiClient implements ApiClient {
       p.workspace.bulkService = null;
     }
     this.audit("channel", `Channel ${channel.label} deleted.`);
+  }
+
+  // ---------- pages-mode persistence ----------
+
+  private snapshotState() {
+    return {
+      version: 3,
+      users: this.users,
+      memberships: this.memberships,
+      workspaces: seed.workspaces,
+      partitions: seed.partitions.map((p) => ({
+        workspace: p.workspace,
+        lists: p.lists,
+        contacts: p.contacts,
+        conversations: p.conversations,
+        messages: p.messages,
+        notes: p.notes,
+        followUps: p.followUps,
+        templates: p.templates,
+        bulkJobs: p.bulkJobs,
+        bulkRecipients: p.bulkRecipients,
+        segments: p.segments,
+        internalChat: p.internalChat,
+        channels: p.channels,
+        autoActions: p.autoActions,
+        actionLog: p.actionLog,
+      })),
+      listsStore: Array.from(this.lists.entries()),
+      segmentsStore: Array.from(this.segments.entries()),
+      templatesStore: Array.from(this.templates.entries()),
+      channelsStore: Array.from(this.channelStore.entries()),
+      autoActionStates: Array.from(this.autoActionStates.entries()),
+      actionLogs: Array.from(this.actionLogs.entries()),
+      sent: Array.from(this.sent.entries()),
+      scheduled: Array.from(this.scheduled.entries()),
+      newJobs: Array.from(this.newJobs.entries()),
+      apiKeys: Array.from(this.apiKeys.entries()),
+      webhooks: Array.from(this.webhooks.entries()),
+      auditLogs: Array.from(this.auditLogs.entries()),
+      businessProfiles: Array.from(this.businessProfiles.entries()),
+      preferences: Array.from(this.preferencesByUser.entries()),
+      globalBlocks: this.globalBlocks,
+      invites: this.invites,
+      currentUserId: this.currentUserId,
+      currentWorkspaceId: this.currentWorkspaceId,
+      signedIn: this.signedIn,
+    };
+  }
+
+  private persistSnapshot() {
+    try {
+      window.localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(this.snapshotState()));
+    } catch {
+      /* storage may be unavailable */
+    }
+  }
+
+  private restoreSnapshot() {
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(SNAPSHOT_KEY);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    try {
+      const s = JSON.parse(raw) as ReturnType<MockApiClient["snapshotState"]>;
+      this.users = s.users;
+      this.memberships = s.memberships;
+      seed.workspaces = s.workspaces;
+      seed.partitions = s.partitions.map((saved) => {
+        const restored = { ...saved } as unknown as Partition;
+        rebuildPartitionStats(restored, this.users);
+        return restored;
+      });
+      this.lists = new Map(s.listsStore as never);
+      this.segments = new Map(s.segmentsStore as never);
+      this.templates = new Map(s.templatesStore as never);
+      this.channelStore = new Map(s.channelsStore as never);
+      this.autoActionStates = new Map(s.autoActionStates as never);
+      this.actionLogs = new Map(s.actionLogs as never);
+      this.sent = new Map(s.sent as never);
+      this.scheduled = new Map(s.scheduled as never);
+      this.newJobs = new Map(s.newJobs as never);
+      this.apiKeys = new Map(s.apiKeys as never);
+      this.webhooks = new Map(s.webhooks as never);
+      this.auditLogs = new Map(s.auditLogs as never);
+      this.businessProfiles = new Map(s.businessProfiles as never);
+      this.preferencesByUser = new Map(s.preferences as never);
+      this.globalBlocks = s.globalBlocks;
+      this.invites = s.invites;
+      this.currentUserId = s.currentUserId;
+      this.currentWorkspaceId = s.currentWorkspaceId;
+      this.signedIn = s.signedIn;
+    } catch {
+      /* corrupt snapshot → fresh seed */
+    }
   }
 
   // ---------- settings ----------

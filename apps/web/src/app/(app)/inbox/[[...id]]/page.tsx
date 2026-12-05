@@ -1,5 +1,10 @@
 import { InboxView } from "@/components/inbox/inbox-view";
 
-export default function InboxPage() {
+export function generateStaticParams() {
+  // Prerender the base path; deeper paths fall back to the client router.
+  return [{ id: [] }];
+}
+
+export default function Page() {
   return <InboxView status="INBOX" />;
 }

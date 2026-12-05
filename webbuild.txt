@@ -1,0 +1,76 @@
+Attention: Next.js now collects completely anonymous telemetry regarding usage.
+This information is used to shape Next.js' roadmap and prioritize features.
+You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+https://nextjs.org/telemetry
+
+   ▲ Next.js 15.5.29
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 14.4s
+   Linting and checking validity of types ...
+
+./src/components/inbox/conversation-list.tsx
+4:36  Warning: 'AnimatePresence' is defined but never used. Allowed unused vars must match /^_/u.  @typescript-eslint/no-unused-vars
+
+info  - Need to disable some ESLint rules? Learn more here: https://nextjs.org/docs/app/api-reference/config/eslint#disabling-rules
+   Collecting page data ...
+   Generating static pages (0/35) ...
+   Generating static pages (8/35) 
+   Generating static pages (17/35) 
+   Generating static pages (26/35) 
+ ✓ Generating static pages (35/35)
+   Finalizing page optimization ...
+   Collecting build traces ...
+   Exporting (0/2) ...
+ ✓ Exporting (2/2)
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                      644 B         107 kB
+├ ○ /_not-found                             1 kB         104 kB
+├ ○ /accept-invite                         139 B         230 kB
+├ ● /archive/[[...id]]                     139 B         236 kB
+├   └ /archive
+├ ○ /auto-actions                        3.01 kB         229 kB
+├ ○ /bulk                                 7.4 kB         347 kB
+├ ● /bulk/[id]                           3.81 kB         343 kB
+├   └ /bulk/preview
+├ ○ /calls                                 260 B         154 kB
+├ ○ /channels                            1.45 kB         230 kB
+├ ● /channels/[id]                        3.6 kB         233 kB
+├   └ /channels/preview
+├ ○ /channels/coming-soon                  271 B         157 kB
+├ ○ /channels/connect                    2.39 kB         231 kB
+├ ● /channels/connect/[type]             2.54 kB         232 kB
+├   └ /channels/connect/preview
+├ ○ /chat                                3.16 kB         229 kB
+├ ○ /compose                             6.46 kB         235 kB
+├ ● /contacts/[[...path]]                8.74 kB         345 kB
+├   └ /contacts
+├ ○ /dev/components                      2.99 kB         232 kB
+├ ○ /follow-ups                          2.13 kB         228 kB
+├ ● /inbox/[[...id]]                       139 B         236 kB
+├   └ /inbox
+├ ○ /login                                 137 B         230 kB
+├ ○ /settings                              127 B         103 kB
+├ ○ /settings/api                        1.99 kB         228 kB
+├ ○ /settings/audit-log                  1.09 kB         227 kB
+├ ○ /settings/business-profile             916 B         227 kB
+├ ○ /settings/delete-account             1.96 kB         228 kB
+├ ○ /settings/notifications               1.1 kB         227 kB
+├ ○ /settings/other-channels             1.68 kB         108 kB
+├ ○ /settings/preferences                1.32 kB         227 kB
+├ ○ /settings/profile                    1.83 kB         227 kB
+├ ○ /settings/team                       4.09 kB         230 kB
+├ ○ /settings/webhooks                   2.25 kB         228 kB
+├ ○ /templates                           1.95 kB         228 kB
+└ ● /trash/[[...id]]                       139 B         236 kB
+    └ /trash
++ First Load JS shared by all             103 kB
+  ├ chunks/3399-70b08778f4206b49.js      46.9 kB
+  ├ chunks/4bb423f9-59aa68553863e211.js  54.2 kB
+  └ other shared chunks (total)          1.94 kB
+
+
+○  (Static)  prerendered as static content
+●  (SSG)     prerendered as static HTML (uses generateStaticParams)
+

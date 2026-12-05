@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { IconButton } from "./icon-button";
@@ -18,6 +19,22 @@ export function Drawer({ open, onClose, title, width = 360, children }: DrawerPr
   const { reduced } = useMotionPrefs();
   const osReduced = useReducedMotion() ?? false;
   const animate = !(reduced || osReduced);
+  const panelRef = useRef<HTMLElement>(null);
+  const restoreRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    restoreRef.current = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      restoreRef.current?.focus?.();
+    };
+  }, [open, onClose]);
 
   return (
     <AnimatePresence>
@@ -35,6 +52,8 @@ export function Drawer({ open, onClose, title, width = 360, children }: DrawerPr
           <motion.aside
             role="dialog"
             aria-label={title}
+            tabIndex={-1}
+            ref={panelRef}
             style={{ width }}
             className="absolute inset-y-0 right-0 flex flex-col border-l border-border-1 bg-panel"
             initial={animate ? { x: 60, opacity: 0 } : false}

@@ -1,0 +1,36 @@
+Attention: Next.js now collects completely anonymous telemetry regarding usage.
+This information is used to shape Next.js' roadmap and prioritize features.
+You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+https://nextjs.org/telemetry
+
+   ▲ Next.js 15.5.29
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 10.6s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/10) ...
+   Generating static pages (2/10) 
+   Generating static pages (4/10) 
+   Generating static pages (7/10) 
+ ✓ Generating static pages (10/10)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                      269 B         103 kB
+├ ○ /_not-found                            996 B         104 kB
+├ ○ /audit                               1.19 kB         226 kB
+├ ○ /dashboard                            3.4 kB         228 kB
+├ ○ /numbers                             1.11 kB         226 kB
+├ ○ /optouts                             2.05 kB         227 kB
+├ ○ /team                                2.58 kB         228 kB
+└ ○ /workspaces                          2.88 kB         228 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/399-a8080304bb212923.js       46.7 kB
+  ├ chunks/4bb423f9-04c19f9b4980595d.js  54.2 kB
+  └ other shared chunks (total)          1.93 kB
+
+
+○  (Static)  prerendered as static content
+

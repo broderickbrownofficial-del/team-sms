@@ -16,7 +16,12 @@
     "db:deploy": "pnpm --filter @sms/api db:deploy",
     "db:seed": "pnpm --filter @sms/api db:seed",
     "db:studio": "pnpm --filter @sms/api db:studio",
-    "preview:app": "concurrently -k -n admin,web -c blue,green \"pnpm --filter @sms/admin exec next start -p ${ADMIN_PORT:-3001}\" \"pnpm --filter @sms/web exec next start -p ${WEB_PORT:-3000}\""
+    "preview:app": "concurrently -k -n admin,web -c blue,green \"pnpm --filter @sms/admin exec next start -p ${ADMIN_PORT:-3001}\" \"pnpm --filter @sms/web exec next start -p ${WEB_PORT:-3000}\"",
+    "preview": "pnpm build:web && pnpm build:admin && ADMIN_PORTAL_URL=http://127.0.0.1:3001 concurrently -k -n admin,web -c blue,green \"pnpm --filter @sms/admin exec next start -p 3001\" \"pnpm --filter @sms/web exec next start -p 3000\"",
+    "build:web": "pnpm --filter @sms/shared build && pnpm --filter @sms/ui typecheck && ADMIN_PORTAL_URL=http://127.0.0.1:3001 pnpm --filter @sms/web build",
+    "build:admin": "pnpm --filter @sms/admin build",
+    "preview:share": "sh scripts/tunnel.sh",
+    "build:pages": "sh scripts/build-pages.sh"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

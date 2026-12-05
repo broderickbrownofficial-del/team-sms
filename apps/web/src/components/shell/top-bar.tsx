@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CalendarClock, Check, CircleHelp, ChevronsUpDown, LogOut, MessageSquare, Search, Settings as SettingsIcon, ShieldCheck, User as UserIcon } from "lucide-react";
+import { ResetPreviewItem } from "@sms/ui";
 import { can } from "@sms/shared";
 import { getApiClient } from "@/lib/api/client";
 import { useMe } from "./me-context";
@@ -42,7 +43,8 @@ export function TopBar() {
   async function signOut() {
     setOpen(false);
     await getApiClient().signOut();
-    router.replace("/login");
+    const bp = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+    router.replace(`${bp}/login`);
   }
 
   const initials = (me?.displayName ?? "?")
@@ -200,6 +202,7 @@ export function TopBar() {
               >
                 <SettingsIcon size={15} strokeWidth={1.7} /> Settings
               </Link>
+              <ResetPreviewItem />
               <button
                 type="button"
                 onClick={signOut}

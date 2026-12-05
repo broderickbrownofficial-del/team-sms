@@ -156,7 +156,8 @@ export function SplitAuthCard({ initialMode = "signin", initialToken = "" }: { i
     try {
       await getApiClient().verifySignInCode(email, code);
       const next = new URLSearchParams(window.location.search).get("next") ?? "";
-      router.replace(next.startsWith("/") ? next : "/inbox");
+      const bp = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+      router.replace(`${bp}${next.startsWith("/") ? next : "/inbox"}`);
     } catch (err) {
       fail(err);
     } finally {

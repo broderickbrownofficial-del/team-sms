@@ -28,7 +28,10 @@ function Guard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && me === null) router.replace("/login");
+    if (!loading && me === null) {
+      const bp = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+      router.replace(`${bp}/login`);
+    }
   }, [me, loading, router]);
 
   // Never blank: every state shows a visible card, even before hydration.

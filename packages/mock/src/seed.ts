@@ -83,7 +83,7 @@ function buildUsers(): User[] {
   }));
 }
 
-const WS_DEFS = [
+export const WS_DEFS = [
   {
     id: "ws-hq",
     name: "Textla HQ",
@@ -500,7 +500,7 @@ function buildPartition(
   return { workspace: ws, lists, contacts, conversations, messages, notes, followUps, templates, bulkJobs, bulkRecipients, segments, internalChat, channels, autoActions, actionLog, adminStats };
 }
 
-function buildAdminStats(
+export function buildAdminStats(
   def: (typeof WS_DEFS)[number],
   ws: Workspace,
   conversations: Conversation[],
