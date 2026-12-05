@@ -68,8 +68,8 @@ async function login(email, password) {
   return call("/api/v1/auth/verify", { method: "POST", body: { email, code } });
 }
 
-async function postTwilioWebhook(channelId, params, { badSignature = false } = {}) {
-  const url = `${API}/api/v1/webhooks/twilio/${channelId}`;
+async function postTwilioWebhook(channelId, params, { badSignature = false, status = false } = {}) {
+  const url = `${API}/api/v1/webhooks/twilio/${status ? "status/" : ""}${channelId}`;
   const raw = new URLSearchParams(params).toString();
   const signature = badSignature
     ? "bad-signature-not-from-twilio="
@@ -133,7 +133,7 @@ async function main() {
   );
   const delivered = await postTwilioWebhook(CHANNEL_ID, {
     MessageSid: "SM_TEST_STATUS", MessageStatus: "delivered", To: NUMBER,
-  });
+  }, { status: true });
   check("delivered receipt accepted", delivered === 200, `got ${delivered}`);
   let afterDelivered = { rows: [{ status: "SENT" }] };
   for (let i = 0; i < 10; i++) {
@@ -144,7 +144,7 @@ async function main() {
   check("message delivered", afterDelivered.rows[0]?.status === "DELIVERED", afterDelivered.rows[0]?.status);
   const sentLate = await postTwilioWebhook(CHANNEL_ID, {
     MessageSid: "SM_TEST_STATUS", MessageStatus: "sent", To: NUMBER,
-  });
+  }, { status: true });
   check("late sent receipt accepted", sentLate === 200, `got ${sentLate}`);
   await new Promise((r) => setTimeout(r, 2000)); // give the worker a chance to (wrongly) process it
   const afterSent = await db.query(`SELECT status FROM "Message" WHERE "providerMessageId" = $1`, ["SM_TEST_STATUS"]);
