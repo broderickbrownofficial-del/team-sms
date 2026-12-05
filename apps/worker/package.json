@@ -12,6 +12,7 @@
     "@prisma/client": "^6.19.3",
     "@sms/shared": "workspace:*",
     "bullmq": "^5.34.0",
+    "dotenv": "^18.0.10",
     "ioredis": "^5.4.2"
   },
   "devDependencies": {
