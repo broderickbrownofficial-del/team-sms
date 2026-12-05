@@ -4,7 +4,7 @@ import { ContactsService } from "./contacts.service";
 import { RequestWithUser, SessionGuard } from "../auth/session.guard";
 
 @UseGuards(SessionGuard)
-@Controller("api/v1")
+@Controller("v1")
 export class ContactsController {
   constructor(private readonly contacts: ContactsService) {}
 
