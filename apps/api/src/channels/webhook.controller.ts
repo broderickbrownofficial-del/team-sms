@@ -73,7 +73,7 @@ export class WebhookController {
     const ok = adapter.verifyWebhook({
       credentials,
       url,
-      rawBody: req.body?.toString("utf8") ?? "",
+      rawBody: req.rawBody?.toString("utf8") ?? "",
       headers,
     });
     if (!ok) throw new ForbiddenException("Bad webhook signature.");

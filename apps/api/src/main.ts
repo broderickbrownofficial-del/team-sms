@@ -4,7 +4,7 @@ import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { logger: ["log", "warn", "error"] });
+  const app = await NestFactory.create(AppModule, { logger: ["log", "warn", "error"], rawBody: true });
   app.setGlobalPrefix("api");
   // The session lives in an httpOnly cookie, so the web origins must send it.
   const origins = (process.env.WEB_URL ?? "http://localhost:3000,http://localhost:3016").split(",").map((o) => o.trim());
