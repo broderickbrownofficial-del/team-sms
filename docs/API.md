@@ -34,10 +34,14 @@ Error body: `{ "error": { "message": string } }`.
 
 ## Workspaces
 
+One login belongs to exactly ONE workspace: every call is scoped to the signed-in user's workspace server-side
+(records of another workspace answer 403). The admin panel reads COUNTS only — never message text, conversation
+lists, contact names or phone numbers.
+
 | Call | Method + path | Request | Response | Errors |
 |---|---|---|---|---|
-| `listWorkspaces` | `GET /api/v1/workspaces` | — | `Array<Workspace & { unreadCount, current }>` — Owner: all; Admin/Agent: only their memberships | 401 |
-| `setWorkspace` | `PUT /api/v1/workspaces/current` | `{ id }` | 204 (cookie/preferences updated) | 403 not a member |
+| `listWorkspaces` | `GET /api/v1/workspaces` | — | `Array<Workspace & { unreadCount, current }>` — the signed-in user's ONE workspace (the Owner/Admin create workspaces in the admin panel, counts only) | 401 |
+| `setWorkspace` | `PUT /api/v1/workspaces/current` | `{ id }` | 204 — only for the user's own workspace | 403 |
 
 ## Channels (one number channel + optional bulk service per workspace)
 

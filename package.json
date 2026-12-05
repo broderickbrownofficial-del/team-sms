@@ -21,7 +21,8 @@
     "build:web": "pnpm --filter @sms/shared build && pnpm --filter @sms/ui typecheck && ADMIN_PORTAL_URL=http://127.0.0.1:3001 pnpm --filter @sms/web build",
     "build:admin": "pnpm --filter @sms/admin build",
     "preview:share": "sh scripts/tunnel.sh",
-    "build:pages": "sh scripts/build-pages.sh"
+    "build:pages": "sh scripts/build-pages.sh",
+    "test:e2e": "node scripts/e2e/pages-loop.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -36,5 +37,8 @@
   },
   "dependencies": {
     "concurrently": "9.1.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
   }
 }

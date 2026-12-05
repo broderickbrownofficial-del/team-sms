@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Paperclip, Search, Smile, X } from "lucide-react";
 import type { Contact, Message } from "@sms/shared";
 import { analyzeSms } from "@sms/shared";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getClient } from "@/lib/api/client";
 import { COUNTRIES, buildE164 } from "@/lib/countries";
 import { hasPlaceholder, resolveTemplate } from "@sms/shared";
 import { relative } from "@sms/ui/time";
@@ -56,18 +56,18 @@ export function ComposeView() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   function loadBoxes() {
-    getApiClient().listSent().then(setSent).catch(() => {});
-    getApiClient().listScheduled().then(setScheduled).catch(() => {});
+    getClient("compose").listSent().then(setSent).catch(() => {});
+    getClient("compose").listScheduled().then(setScheduled).catch(() => {});
   }
 
   useEffect(() => {
-    getApiClient()
+    getClient("compose")
       .listContacts()
       .then((r) => setContacts(r.items))
       .catch(() => {});
     loadBoxes();
     // Live status progression (QUEUED → SENT → DELIVERED) refreshes the tabs.
-    const off = getApiClient().onIncoming((e) => {
+    const off = getClient("compose").onIncoming((e) => {
       if (e.type === "status") loadBoxes();
     });
     return off;
@@ -103,7 +103,7 @@ export function ComposeView() {
 
   function send(scheduledAt?: string) {
     if (!recipientPhone) return;
-    getApiClient()
+    getClient("compose")
       .composeSend({
         to: recipientPhone,
         name: mode === "new" ? newName || undefined : undefined,
@@ -416,7 +416,7 @@ export function ComposeView() {
         onClose={() => setCancelId(null)}
         onConfirm={() =>
           cancelId &&
-          getApiClient()
+          getClient("compose")
             .cancelScheduled(cancelId)
             .then(() => {
               setCancelId(null);

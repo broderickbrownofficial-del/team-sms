@@ -1,5 +1,7 @@
-// Private Team SMS Platform — database schema
-// See docs/SPEC.md. Numbers are stored E.164; statuses never move backwards.
+// Private Team SMS Platform — database schema (multi-tenant).
+// See docs/SPEC.md › Workspaces: one number per account. Every workspace-owned
+// table carries workspaceId; cross-workspace reads are filtered in queries and
+// enforced by guards. Numbers are stored E.164; statuses never move backwards.
 
 generator client {
   provider = "prisma-client-js"
@@ -10,16 +12,88 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ---------- Workspaces (one sending number + optional bulk service) ----------
+
+model Workspace {
+  id                 String             @id @default(uuid())
+  name               String
+  /// E.164 sending number — the one channel this account texts from.
+  number             String
+  provider           ChannelProvider    @default(TWILIO)
+  /// Twilio Messaging Service SID; used only by Bulk messaging.
+  bulkServiceSid     String?
+  registrationStatus RegistrationStatus @default(UNKNOWN)
+  status             WorkspaceStatus    @default(ACTIVE)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  memberships       Membership[]
+  users             User[]             @relation("WorkspaceUsers")
+  channels          Channel[]
+  contacts          Contact[]
+  lists             List[]
+  segments          Segment[]
+  conversations     Conversation[]
+  messages          Message[]
+  notes             Note[]
+  followUps         FollowUp[]
+  templates         Template[]
+  bulkJobs          BulkJob[]
+  internalMessages  InternalMessage[]
+  apiKeys           ApiKey[]
+  webhooks          OutgoingWebhook[]
+  auditLogs         AuditLog[]
+  autoActions       AutoAction[]
+  autoActionLog     AutoActionLog[]
+  settings          WorkspaceSettings?
+  dailyStats        DailyStat[]
+  optOutEvents      OptOutEvent[]
+  webhookEvents     WebhookEvent[]
+  invites           Invite[]
+  bulkJobRecipients BulkJobRecipient[]
+  consentRecords    ConsentRecord[]
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  PAUSED
+}
+
+/// Role in ONE workspace. App rule (F8, privacy): each login belongs to
+/// exactly one workspace, so a user has at most one ACTIVE membership — the
+/// composite key still allows the table to express more later.
+model Membership {
+  id           String           @id @default(uuid())
+  workspaceId  String
+  userId       String           @unique
+  role         Role             @default(AGENT)
+  status       MembershipStatus @default(ACTIVE)
+  lastSignInAt DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
 // ---------- Team & access ----------
 
 enum Role {
   OWNER
   ADMIN
-  USER
+  AGENT
 }
 
 enum UserStatus {
   ACTIVE
+  DISABLED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
   DISABLED
 }
 
@@ -29,14 +103,18 @@ model User {
   passwordHash String?
   displayName  String
   photoUrl     String?
-  role         Role       @default(USER)
+  role         Role       @default(AGENT)
   status       UserStatus @default(ACTIVE)
+  /// One login, one workspace (docs/SPEC.md › Workspaces).
+  workspaceId  String?
   signature    String?
   preferences  Json       @default("{}")
   lastSignInAt DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
+  workspace        Workspace?        @relation("WorkspaceUsers", fields: [workspaceId], references: [id])
+  membership       Membership?
   invitesInvited   Invite[]          @relation("Inviter")
   sessions         Session[]
   channels         ChannelUser[]
@@ -67,8 +145,9 @@ model Session {
 
 model Invite {
   id          String       @id @default(uuid())
+  workspaceId String
   email       String
-  role        Role         @default(USER)
+  role        Role         @default(AGENT)
   tokenHash   String       @unique
   status      InviteStatus @default(PENDING)
   invitedById String?
@@ -76,8 +155,9 @@ model Invite {
   acceptedAt  DateTime?
   createdAt   DateTime     @default(now())
   invitedBy   User?        @relation("Inviter", fields: [invitedById], references: [id])
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([email])
+  @@index([workspaceId, email])
 }
 
 enum InviteStatus {
@@ -99,13 +179,23 @@ model EmailCode {
   @@index([email, purpose])
 }
 
-// ---------- Channels ----------
+// ---------- Channels (providers; one number channel per workspace) ----------
+
+enum ChannelProvider {
+  FAKE
+  TWILIO
+  TELNYX
+  SIGNALHOUSE
+}
 
 enum ChannelType {
   FAKE
-  TWILIO_NUMBER
-  TWILIO_MESSAGING_SERVICE
-  TELNYX
+  NUMBER
+  BULK_SERVICE
+  SMS_TWILIO
+  SMS_TWILIO_MESSAGING_SERVICE
+  SMS_TELNYX
+  SMS_SIGNALHOUSE
 }
 
 enum ChannelStatus {
@@ -121,26 +211,34 @@ enum RegistrationStatus {
 }
 
 model Channel {
-  id                 String             @id @default(uuid())
-  type               ChannelType
-  name               String
-  status             ChannelStatus      @default(ACTIVE)
+  id                  String             @id @default(uuid())
+  workspaceId         String
+  type                ChannelType
+  name                String
+  status              ChannelStatus      @default(ACTIVE)
+  /// E.164 sending number (number channels).
+  number              String?
+  /// Twilio Messaging Service SID (bulk service channels).
+  messagingServiceSid String?
   // AES-256-GCM ciphertext; the key lives outside the database.
-  credentialsEnc     String?
-  // from number, messagingServiceSid, send rate, ...
-  config             Json               @default("{}")
-  registrationStatus RegistrationStatus @default(UNKNOWN)
-  lastInboundAt      DateTime?
-  lastDeliveryAt     DateTime?
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
+  credentialsEnc      String?
+  // from number, messagingServiceSid, send rate, forwarding, ...
+  config              Json               @default("{}")
+  registrationStatus  RegistrationStatus @default(UNKNOWN)
+  lastInboundAt       DateTime?
+  lastDeliveryAt      DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   users         ChannelUser[]
   conversations Conversation[]
   bulkJobs      BulkJob[]
   optOutEvents  OptOutEvent[]
-  rawEvents     RawProviderEvent[]
+  webhookEvents WebhookEvent[]
   dailyStats    DailyStat[]
+
+  @@index([workspaceId])
 }
 
 model ChannelUser {
@@ -165,7 +263,9 @@ enum ConsentSource {
 
 model Contact {
   id            String         @id @default(uuid())
-  phone         String         @unique
+  workspaceId   String
+  /// E.164. The same number in two workspaces is two separate contacts.
+  phone         String
   firstName     String?
   lastName      String?
   customFields  Json           @default("{}")
@@ -179,22 +279,29 @@ model Contact {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
+  workspace      Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   lists          ContactListEntry[]
   conversations  Conversation[]
   notes          Note[]
   followUps      FollowUp[]
   optOutEvents   OptOutEvent[]
   consentRecords ConsentRecord[]
-  bulkRecipients BulkRecipient[]
+  bulkRecipients BulkJobRecipient[]
+
+  @@unique([workspaceId, phone])
+  @@index([workspaceId, lastName, firstName])
 }
 
 model List {
-  id        String   @id @default(uuid())
-  name      String
-  createdAt DateTime @default(now())
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  createdAt   DateTime @default(now())
 
-  entries ContactListEntry[]
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  entries   ContactListEntry[]
 
+  @@unique([workspaceId, name])
   @@index([name])
 }
 
@@ -211,12 +318,15 @@ model ContactListEntry {
 
 /// Segments are saved filters, e.g. { "tag": "dump truck", "state": "FL", "notMessagedInDays": 7 }
 model Segment {
-  id        String   @id @default(uuid())
-  name      String
-  filters   Json
-  createdAt DateTime @default(now())
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  filters     Json
+  createdAt   DateTime @default(now())
 
-  @@index([name])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, name])
 }
 
 // ---------- Conversations ----------
@@ -229,6 +339,7 @@ enum ConversationStatus {
 
 model Conversation {
   id            String             @id @default(uuid())
+  workspaceId   String
   contactId     String
   channelId     String
   status        ConversationStatus @default(INBOX)
@@ -240,13 +351,14 @@ model Conversation {
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   contact    Contact    @relation(fields: [contactId], references: [id])
   channel    Channel    @relation(fields: [channelId], references: [id])
   assignedTo User?      @relation("AssignedConversations", fields: [assignedToId], references: [id])
   messages   Message[]
   followUps  FollowUp[]
 
-  @@index([status, lastMessageAt(sort: Desc)])
+  @@index([workspaceId, status, lastMessageAt(sort: Desc)])
   @@index([contactId])
   @@index([channelId])
   @@index([assignedToId])
@@ -268,26 +380,30 @@ enum MessageStatus {
 }
 
 model Message {
-  id             String           @id @default(uuid())
-  conversationId String
-  direction      MessageDirection
-  status         MessageStatus    @default(QUEUED)
-  body           String
-  media          Json?
-  senderUserId   String?
-  senderName     String?
-  providerSid    String?
-  errorCode      String?
-  errorMessage   String?
+  id                String           @id @default(uuid())
+  workspaceId       String
+  conversationId    String
+  direction         MessageDirection
+  status            MessageStatus    @default(QUEUED)
+  body              String
+  media             Json?
+  senderUserId      String?
+  senderName        String?
+  /// The provider's id for this message (Twilio SM…, Telnyx UUID).
+  providerMessageId String?          @unique
+  providerSid       String?
+  errorCode         String?
+  errorMessage      String?
   /// Unique key that makes retries and crashes safe (no double sends).
-  idempotencyKey String?          @unique
-  scheduledAt    DateTime?
-  sentAt         DateTime?
-  deliveredAt    DateTime?
-  bulkJobId      String?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  idempotencyKey    String?          @unique
+  scheduledAt       DateTime?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  bulkJobId         String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       User?        @relation(fields: [senderUserId], references: [id])
   bulkJob      BulkJob?     @relation(fields: [bulkJobId], references: [id])
@@ -296,6 +412,7 @@ model Message {
   @@index([providerSid])
   @@index([status])
   @@index([bulkJobId])
+  @@index([workspaceId, createdAt])
 }
 
 // ---------- Templates ----------
@@ -307,6 +424,7 @@ enum TemplateEditPermission {
 
 model Template {
   id             String                 @id @default(uuid())
+  workspaceId    String
   title          String
   body           String
   folder         String?
@@ -315,8 +433,10 @@ model Template {
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 
-  createdBy User? @relation(fields: [createdById], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User?     @relation(fields: [createdById], references: [id])
 
+  @@unique([workspaceId, title])
   @@index([folder])
 }
 
@@ -343,6 +463,7 @@ enum BulkRecipientStatus {
 
 model BulkJob {
   id          String        @id @default(uuid())
+  workspaceId String
   name        String?
   channelId   String
   body        String
@@ -362,16 +483,18 @@ model BulkJob {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  channel    Channel         @relation(fields: [channelId], references: [id])
-  createdBy  User?           @relation(fields: [createdById], references: [id])
-  recipients BulkRecipient[]
+  workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channel    Channel            @relation(fields: [channelId], references: [id])
+  createdBy  User?              @relation(fields: [createdById], references: [id])
+  recipients BulkJobRecipient[]
   messages   Message[]
 
-  @@index([status])
+  @@index([workspaceId, status])
 }
 
-model BulkRecipient {
+model BulkJobRecipient {
   id           String              @id @default(uuid())
+  workspaceId  String
   jobId        String
   contactId    String?
   phone        String
@@ -384,28 +507,32 @@ model BulkRecipient {
   deliveredAt  DateTime?
   createdAt    DateTime            @default(now())
 
-  job     BulkJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  contact Contact? @relation(fields: [contactId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  job       BulkJob   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  contact   Contact?  @relation(fields: [contactId], references: [id])
 
   @@unique([jobId, phone])
   @@index([status])
+  @@index([workspaceId])
 }
 
 // ---------- Contact panel ----------
 
 model Note {
-  id        String   @id @default(uuid())
-  contactId String
-  authorId  String?
-  body      String
+  id          String   @id @default(uuid())
+  workspaceId String
+  contactId   String
+  authorId    String?
+  body        String
   /// User ids @mentioned in the note.
-  mentions  String[] @default([])
-  createdAt DateTime @default(now())
+  mentions    String[] @default([])
+  createdAt   DateTime @default(now())
 
-  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  author  User?   @relation(fields: [authorId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  author    User?     @relation(fields: [authorId], references: [id])
 
-  @@index([contactId])
+  @@index([workspaceId, contactId])
 }
 
 enum FollowUpStatus {
@@ -415,7 +542,8 @@ enum FollowUpStatus {
 
 model FollowUp {
   id             String         @id @default(uuid())
-  contactId      String
+  workspaceId    String
+  contactId      String?
   conversationId String?
   ownerId        String
   dueAt          DateTime
@@ -426,15 +554,16 @@ model FollowUp {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
+  workspace    Workspace?    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   contact      Contact?      @relation(fields: [contactId], references: [id], onDelete: Cascade)
   conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
   owner        User          @relation(fields: [ownerId], references: [id])
 
-  @@index([ownerId, status, dueAt])
+  @@index([workspaceId, ownerId, status, dueAt])
   @@index([contactId])
 }
 
-// ---------- Compliance (required additions) ----------
+// ---------- Compliance ----------
 
 enum OptOutSource {
   INBOUND_KEYWORD
@@ -445,45 +574,54 @@ enum OptOutSource {
 }
 
 model OptOutEvent {
-  id        String       @id @default(uuid())
-  contactId String
-  channelId String?
-  keyword   String
-  rawText   String?
-  source    OptOutSource
-  createdAt DateTime     @default(now())
+  id          String       @id @default(uuid())
+  workspaceId String
+  contactId   String
+  channelId   String?
+  keyword     String
+  rawText     String?
+  source      OptOutSource
+  createdAt   DateTime     @default(now())
 
-  contact Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  channel Channel? @relation(fields: [channelId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  channel   Channel?  @relation(fields: [channelId], references: [id])
 
+  @@index([workspaceId, createdAt])
   @@index([contactId])
-  @@index([createdAt])
 }
 
 model ConsentRecord {
-  id         String        @id @default(uuid())
-  contactId  String
-  source     ConsentSource
-  listId     String?
-  metadata   Json          @default("{}")
-  recordedAt DateTime      @default(now())
+  id          String        @id @default(uuid())
+  workspaceId String
+  contactId   String
+  source      ConsentSource
+  listId      String?
+  metadata    Json          @default("{}")
+  recordedAt  DateTime      @default(now())
 
-  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact   Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
 
   @@index([contactId])
 }
 
-/// Raw webhook payloads are saved before processing; dedupeKey ignores duplicates.
-model RawProviderEvent {
-  id          String    @id @default(uuid())
-  channelId   String?
-  kind        String
-  dedupeKey   String    @unique
-  payload     Json
-  processedAt DateTime?
-  createdAt   DateTime  @default(now())
+/// Inbound provider webhook events, saved before processing. The provider's
+/// own event id dedupes deliveries and retries.
+model WebhookEvent {
+  id              String    @id @default(uuid())
+  workspaceId     String?
+  channelId       String?
+  kind            String
+  providerEventId String    @unique
+  payload         Json
+  processedAt     DateTime?
+  createdAt       DateTime  @default(now())
 
-  channel Channel? @relation(fields: [channelId], references: [id])
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  channel   Channel?   @relation(fields: [channelId], references: [id])
+
+  @@index([processedAt])
 }
 
 // ---------- Automation ----------
@@ -499,17 +637,38 @@ enum AutoActionType {
 }
 
 model AutoAction {
-  id        String         @id @default(uuid())
-  type      AutoActionType @unique
-  enabled   Boolean        @default(false)
-  config    Json           @default("{}")
-  updatedAt DateTime       @updatedAt
+  id          String         @id @default(uuid())
+  workspaceId String
+  type        AutoActionType
+  enabled     Boolean        @default(false)
+  config      Json           @default("{}")
+  updatedAt   DateTime       @updatedAt
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  log       AutoActionLog[]
+
+  @@unique([workspaceId, type])
+}
+
+model AutoActionLog {
+  id          String         @id @default(uuid())
+  workspaceId String
+  type        AutoActionType
+  at          DateTime
+  detail      String
+
+  workspace    Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  autoAction   AutoAction? @relation(fields: [autoActionId], references: [id])
+  autoActionId String?
+
+  @@index([workspaceId, at])
 }
 
 // ---------- Platform ----------
 
 model ApiKey {
   id          String    @id @default(uuid())
+  workspaceId String
   label       String?
   /// Only the hash is stored; the full key is shown once, at creation.
   keyHash     String    @unique
@@ -519,57 +678,74 @@ model ApiKey {
   createdById String?
   createdAt   DateTime  @default(now())
 
-  createdBy User? @relation(fields: [createdById], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User?     @relation(fields: [createdById], references: [id])
+
+  @@index([workspaceId])
 }
 
 model OutgoingWebhook {
-  id        String   @id @default(uuid())
-  url       String
-  secret    String
-  events    String[] @default([])
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id          String   @id @default(uuid())
+  workspaceId String
+  url         String
+  secret      String
+  events      String[] @default([])
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
 }
 
 model AuditLog {
-  id         String   @id @default(uuid())
-  actorId    String?
-  action     String
-  targetType String?
-  targetId   String?
-  metadata   Json     @default("{}")
-  ip         String?
-  createdAt  DateTime @default(now())
+  id          String   @id @default(uuid())
+  workspaceId String
+  actorId     String?
+  action      String
+  targetType  String?
+  targetId    String?
+  metadata    Json     @default("{}")
+  ip          String?
+  createdAt   DateTime @default(now())
 
-  actor User? @relation(fields: [actorId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation(fields: [actorId], references: [id])
 
-  @@index([createdAt])
+  @@index([workspaceId, createdAt])
   @@index([action])
 }
 
 model InternalMessage {
-  id        String   @id @default(uuid())
-  authorId  String?
-  body      String
-  media     Json?
-  createdAt DateTime @default(now())
+  id          String   @id @default(uuid())
+  workspaceId String
+  authorId    String?
+  body        String
+  media       Json?
+  createdAt   DateTime @default(now())
 
-  author User? @relation(fields: [authorId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  author    User?     @relation(fields: [authorId], references: [id])
 
-  @@index([createdAt])
+  @@index([workspaceId, createdAt])
 }
 
-model Settings {
-  id           Int      @id @default(1)
+/// Per-workspace business profile (name, timezone) and feature config.
+model WorkspaceSettings {
+  id           Int      @id @default(autoincrement())
+  workspaceId  String   @unique
   businessName String   @default("Our Team")
   timezone     String   @default("Asia/Karachi")
   config       Json     @default("{}")
   updatedAt    DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 /// Pre-computed daily totals for the Admin dashboard; derived from message rows.
 model DailyStat {
   id          String   @id @default(uuid())
+  workspaceId String
   date        DateTime @db.Date
   channelId   String?
   sent        Int      @default(0)
@@ -579,7 +755,9 @@ model DailyStat {
   optOuts     Int      @default(0)
   replies     Int      @default(0)
 
-  channel Channel? @relation(fields: [channelId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  channel   Channel?  @relation(fields: [channelId], references: [id])
 
-  @@unique([date, channelId])
+  @@unique([date, workspaceId, channelId])
+  @@index([workspaceId, date])
 }

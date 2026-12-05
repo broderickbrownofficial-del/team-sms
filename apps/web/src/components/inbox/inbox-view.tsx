@@ -10,7 +10,7 @@ import type {
   Message,
   Template,
 } from "@sms/shared";
-import { ApiError, getApiClient, siteBase as sb, type IncomingEvent } from "@/lib/api/client";
+import { ApiError, getClient, siteBase as sb, type IncomingEvent } from "@/lib/api/client";
 import { PAGES_MODE, logRedirect, readRouteId, useRouteId, writeRouteId } from "@/lib/route";
 import { useMe } from "@/components/shell/me-context";
 import { ConversationList, type ListTab } from "./conversation-list";
@@ -57,7 +57,7 @@ export function InboxView({ status }: { status: ConversationStatus }) {
 
   const loadList = useCallback(
     async (f: { tab: ListTab; search: string }) => {
-      const res = await getApiClient().listConversations({
+      const res = await getClient("inbox").listConversations({
         status: statusRef.current,
         search: f.search || undefined,
       });
@@ -77,13 +77,13 @@ export function InboxView({ status }: { status: ConversationStatus }) {
       setDetails(null);
       return;
     }
-    const data = await getApiClient().getConversation(id);
+    const data = await getClient("inbox").getConversation(id);
     if (!data) {
       setThread(null);
       return;
     }
     setThread(data);
-    getApiClient()
+    getClient("inbox")
       .getContact(data.contact.id)
       .then((cd) => {
         if (cd) {
@@ -100,21 +100,21 @@ export function InboxView({ status }: { status: ConversationStatus }) {
 
   // Initial data + fake-live subscription.
   useEffect(() => {
-    getApiClient().listTeam().then(setMembers).catch(() => {});
-    getApiClient()
+    getClient("inbox").listTeam().then(setMembers).catch(() => {});
+    getClient("inbox")
       .listContacts()
       .then((r) => {
         setNames(new Map(r.items.map((c) => [c.id, `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.phone])));
       })
       .catch(() =>
-        getApiClient()
+        getClient("inbox")
           .listContacts()
           .then((r) => {
             setNames(new Map(r.items.map((c) => [c.id, `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.phone])));
           })
           .catch(() => {}),
       );
-    getApiClient().listTemplates().then(setTemplates).catch(() => {});
+    getClient("inbox").listTemplates().then(setTemplates).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -133,7 +133,7 @@ export function InboxView({ status }: { status: ConversationStatus }) {
   useEffect(() => {
     loadThread(selectedId).catch(() => {});
     // Opening a row marks it read.
-    if (selectedId) void getApiClient().markConversationRead(selectedId).catch(() => {});
+    if (selectedId) void getClient("inbox").markConversationRead(selectedId).catch(() => {});
   }, [selectedId, loadThread]);
 
   // Keep every page addressable: the auto-selected conversation lands in the URL.
@@ -155,7 +155,7 @@ export function InboxView({ status }: { status: ConversationStatus }) {
     if (selectedRef.current) loadThread(selectedRef.current).catch(() => {});
   };
   useEffect(() => {
-    const off = getApiClient().onIncoming((e: IncomingEvent) => {
+    const off = getClient("inbox").onIncoming((e: IncomingEvent) => {
       if (e.type === "incoming" && e.conversationId !== selectedRef.current) {
         toast("info", `New message from ${e.contactName ?? "a contact"}: ${e.body ?? ""}`);
       }
@@ -193,7 +193,7 @@ export function InboxView({ status }: { status: ConversationStatus }) {
       } else if (e.key === "e") {
         if (selectedRef.current) {
           const next = statusRef.current === "INBOX" ? "ARCHIVED" : "INBOX";
-          run(getApiClient().updateConversationStatus(selectedRef.current, next), next === "ARCHIVED" ? "Conversation archived." : "Moved back to inbox.");
+          run(getClient("inbox").updateConversationStatus(selectedRef.current, next), next === "ARCHIVED" ? "Conversation archived." : "Moved back to inbox.");
         }
       } else if (e.key === "i") {
         setDrawerOpen((v) => !v);
@@ -243,11 +243,11 @@ export function InboxView({ status }: { status: ConversationStatus }) {
           }
           members={members}
           view={status}
-          onAssign={(userId) => selectedId && run(getApiClient().assignConversation(selectedId, userId), "Assignee updated.")}
+          onAssign={(userId) => selectedId && run(getClient("inbox").assignConversation(selectedId, userId), "Assignee updated.")}
           onSetStatus={(next) => {
             if (!selectedId) return;
             run(
-              getApiClient().updateConversationStatus(selectedId, next),
+              getClient("inbox").updateConversationStatus(selectedId, next),
               next === "ARCHIVED" ? "Conversation archived." : next === "TRASH" ? "Moved to trash." : "Moved back to inbox.",
             );
             if (next !== statusRef.current) {
@@ -263,9 +263,9 @@ export function InboxView({ status }: { status: ConversationStatus }) {
           onOpenDetails={() => setDrawerOpen(true)}
           onToggleBlock={() => {
             if (!thread) return;
-            run(getApiClient().toggleContactBlock(thread.contact.id), "Contact block setting updated.");
+            run(getClient("inbox").toggleContactBlock(thread.contact.id), "Contact block setting updated.");
           }}
-          onRetry={(messageId) => run(getApiClient().retryMessage(messageId), "Retrying…")}
+          onRetry={(messageId) => run(getClient("inbox").retryMessage(messageId), "Retrying…")}
         />
 
         <Composer
@@ -293,7 +293,7 @@ export function InboxView({ status }: { status: ConversationStatus }) {
             };
             setThread((t) => (t ? { ...t, messages: [...t.messages, temp] } : t));
             run(
-              getApiClient()
+              getClient("inbox")
                 .sendMessage(selectedId, input)
                 .then(() => undefined),
               input.autoArchive ? "Sent — conversation archived." : "Sent.",
@@ -308,15 +308,15 @@ export function InboxView({ status }: { status: ConversationStatus }) {
         data={details}
         onToggleBlock={() => {
           if (!thread) return;
-          run(getApiClient().toggleContactBlock(thread.contact.id), "Contact block setting updated.");
+          run(getClient("inbox").toggleContactBlock(thread.contact.id), "Contact block setting updated.");
         }}
         onAddNote={(body) => {
           if (!thread) return;
-          run(getApiClient().addNote(thread.contact.id, body).then(() => undefined), "Note added.");
+          run(getClient("inbox").addNote(thread.contact.id, body).then(() => undefined), "Note added.");
         }}
         onAddFollowUp={(input) => {
           if (!thread) return;
-          run(getApiClient().addFollowUp(thread.contact.id, input).then(() => undefined), "Follow-up added.");
+          run(getClient("inbox").addFollowUp(thread.contact.id, input).then(() => undefined), "Follow-up added.");
         }}
       />
     </div>

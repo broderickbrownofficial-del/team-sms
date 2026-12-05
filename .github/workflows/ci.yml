@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma schema (validate + client)
+        run: |
+          pnpm --filter @sms/api exec prisma validate
+          pnpm --filter @sms/api exec prisma generate
+
+      - name: Lint
+        run: |
+          pnpm --filter @sms/web lint
+          pnpm --filter @sms/admin lint
+
+      - name: Typecheck
+        run: |
+          pnpm --filter @sms/shared typecheck
+          pnpm --filter @sms/mock typecheck
+          pnpm --filter @sms/ui typecheck
+          pnpm --filter @sms/web exec tsc --noEmit
+          pnpm --filter @sms/admin exec tsc --noEmit
+          pnpm --filter @sms/api typecheck
+          pnpm --filter @sms/worker typecheck
+
+      - name: Build
+        run: pnpm run build:pages
+
+      - name: E2E (pages-mode redirect loop)
+        run: pnpm run test:e2e
