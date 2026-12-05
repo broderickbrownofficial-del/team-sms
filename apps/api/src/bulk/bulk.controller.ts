@@ -11,7 +11,7 @@ import { PrismaService } from "../prisma/prisma.service";
  * the bulk step.
  */
 @UseGuards(SessionGuard)
-@Controller("api/v1/bulk")
+@Controller("v1/bulk")
 export class BulkController {
   constructor(
     private readonly prisma: PrismaService,
