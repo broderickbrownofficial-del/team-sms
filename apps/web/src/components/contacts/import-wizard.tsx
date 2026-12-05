@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet } from "lucide-react";
 import type { ContactList } from "@sms/shared";
 import { normalizePhone } from "@sms/shared";
-import { ApiError, getApiClient, type ImportProgress } from "@/lib/api/client";
+import { ApiError, getClient, type ImportProgress } from "@/lib/api/client";
 import { parseSheet, type ParsedSheet } from "@sms/ui/import-file";
 import { COUNTRIES } from "@/lib/countries";
 import { Button } from "@sms/ui";
@@ -114,7 +114,7 @@ export function ImportWizard({
     try {
       let listId = targetListId;
       if (!listId && newListName.trim()) {
-        listId = (await getApiClient().createList(newListName.trim())).id;
+        listId = (await getClient("contacts").createList(newListName.trim())).id;
       }
       const rows = sheet.rows.map((r) => {
         const rawPhone = includesCountry ? r[phoneCol] : `${dial}${r[phoneCol]}`;
@@ -128,7 +128,7 @@ export function ImportWizard({
         });
         return { name, phone: rawPhone, custom };
       });
-      const result = await getApiClient().importContacts({
+      const result = await getClient("contacts").importContacts({
         listId: listId || null,
         rows,
         onProgress: setProgress,

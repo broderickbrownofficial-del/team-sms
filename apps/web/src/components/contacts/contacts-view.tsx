@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, FolderPlus, Import, ListPlus, Ban, CircleCheck, MoreHorizontal } from "lucide-react";
 import type { Contact, ContactList, Segment } from "@sms/shared";
-import { ApiError, getApiClient, siteBase as sb } from "@/lib/api/client";
+import { ApiError, getClient, siteBase as sb } from "@/lib/api/client";
 import { PAGES_MODE, useRouteId, writeRouteId } from "@/lib/route";
 import { downloadCsv, toCsv } from "@sms/ui/import-file";
 import { Badge } from "@sms/ui";
@@ -49,9 +49,9 @@ export function ContactsView() {
   const load = useCallback(() => {
     const once = <T,>(call: () => Promise<T>, set: (v: T) => void) =>
       call().then(set).catch(() => call().then(set).catch(() => {}));
-    once(() => getApiClient().listLists(), setLists);
-    once(() => getApiClient().listSegments(), setSegments);
-    once(() => getApiClient().listContacts(), (r) => {
+    once(() => getClient("contacts").listLists(), setLists);
+    once(() => getClient("contacts").listSegments(), setSegments);
+    once(() => getClient("contacts").listContacts(), (r) => {
       setContacts(r.items);
       setTags(Array.from(new Set(r.items.flatMap((c) => c.tags))).sort());
     });
@@ -63,7 +63,7 @@ export function ContactsView() {
   useEffect(() => {
     if (urlSegmentId) {
       setActiveList(null);
-      getApiClient()
+      getClient("contacts")
         .listSegments()
         .then((segs) => setActiveSegment(segs.find((s) => s.id === urlSegmentId) ?? null))
         .catch(() => {});
@@ -182,7 +182,7 @@ export function ContactsView() {
                     size="sm"
                     disabled={!listName.trim()}
                     onClick={() =>
-                      run(getApiClient().createList(listName.trim()), "List created.").then(() => {
+                      run(getClient("contacts").createList(listName.trim()), "List created.").then(() => {
                         setCreatingList(false);
                         setListName("");
                       })
@@ -227,7 +227,7 @@ export function ContactsView() {
                   aria-label={`Delete ${s.name}`}
                   className="hidden text-text-muted hover:text-error group-hover:block"
                   onClick={() =>
-                    run(getApiClient().deleteSegment(s.id), "Segment deleted.").then(() => {
+                    run(getClient("contacts").deleteSegment(s.id), "Segment deleted.").then(() => {
                       if (activeSegment?.id === s.id) setActiveSegment(null);
                     })
                   }
@@ -334,7 +334,7 @@ export function ContactsView() {
                 header: "Blocked?",
                 value: (c) => (c.blocked ? "yes" : "no"),
                 render: (c) => (
-                  <Toggle checked={c.blocked} onChange={() => run(getApiClient().updateContact(c.id, { blocked: !c.blocked }), c.blocked ? "Contact unblocked." : "Contact blocked.")} />
+                  <Toggle checked={c.blocked} onChange={() => run(getClient("contacts").updateContact(c.id, { blocked: !c.blocked }), c.blocked ? "Contact unblocked." : "Contact blocked.")} />
                 ),
               },
               {
@@ -384,7 +384,7 @@ export function ContactsView() {
               variant="primary"
               disabled={!bulkListId}
               onClick={() =>
-                run(getApiClient().addContactsToList(bulkListId, Array.from(selected)), "Added to list.").then(() => {
+                run(getClient("contacts").addContactsToList(bulkListId, Array.from(selected)), "Added to list.").then(() => {
                   setAddToListOpen(false);
                   setSelected(new Set());
                 })
@@ -419,7 +419,7 @@ export function ContactsView() {
         onClose={() => setBulkConfirm(null)}
         onConfirm={() => {
           const ids = Array.from(selected);
-          Promise.all(ids.map((id) => getApiClient().updateContact(id, { blocked: bulkConfirm === "block" })))
+          Promise.all(ids.map((id) => getClient("contacts").updateContact(id, { blocked: bulkConfirm === "block" })))
             .then(() => {
               toast("success", `${ids.length} contact${ids.length === 1 ? "" : "s"} updated.`);
               setBulkConfirm(null);

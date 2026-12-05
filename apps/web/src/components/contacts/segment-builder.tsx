@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { ContactList, SegmentConditions } from "@sms/shared";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getClient } from "@/lib/api/client";
 import { Button } from "@sms/ui";
 import { Input } from "@sms/ui";
 import { Modal } from "@sms/ui";
@@ -59,7 +59,7 @@ export function SegmentBuilder({
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(() => {
-      getApiClient()
+      getClient("contacts")
         .countSegment(conditions)
         .then(setLiveCount)
         .catch(() => setLiveCount(null));
@@ -82,7 +82,7 @@ export function SegmentBuilder({
             onClick={async () => {
               setBusy(true);
               try {
-                await getApiClient().saveSegment(name, conditions);
+                await getClient("contacts").saveSegment(name, conditions);
                 toast("success", `Segment “${name.trim()}” saved.`);
                 onSaved();
                 onClose();

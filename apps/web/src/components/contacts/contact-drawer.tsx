@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Contact, ContactList } from "@sms/shared";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getClient } from "@/lib/api/client";
 import { Avatar } from "@sms/ui";
 import { Badge } from "@sms/ui";
 import { Button } from "@sms/ui";
@@ -145,7 +145,7 @@ export function ContactDrawer({
             onClick={async () => {
               setBusy(true);
               try {
-                await getApiClient().updateContact(contact.id, {
+                await getClient("contacts").updateContact(contact.id, {
                   firstName: firstName || null,
                   lastName: lastName || null,
                   tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
