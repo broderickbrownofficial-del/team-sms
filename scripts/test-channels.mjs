@@ -127,8 +127,8 @@ async function main() {
 
   // 3. Status never moves backwards: delivered, then sent → stays delivered.
   await db.query(
-    `INSERT INTO "Message" (id, "workspaceId", "conversationId", direction, status, body, "providerMessageId", "createdAt")
-     VALUES ($1, $2, $3, 'OUTBOUND', 'SENT', 'outbound test', $4, now())`,
+    `INSERT INTO "Message" (id, "workspaceId", "conversationId", direction, status, body, "providerMessageId", "createdAt", "updatedAt")
+     VALUES ($1, $2, $3, 'OUTBOUND', 'SENT', 'outbound test', $4, now(), now())`,
     ["m-test-status", "ws-hq", conv.rows[0].id, "SM_TEST_STATUS"],
   );
   const delivered = await postTwilioWebhook(CHANNEL_ID, {
