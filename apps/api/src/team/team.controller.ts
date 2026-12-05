@@ -29,6 +29,55 @@ function httpError(status: number, message: string): never {
   throw new HttpException(message, status);
 }
 
+/** Pre-auth endpoints: reading an invite by token and accepting it happen
+ *  BEFORE any session exists (SPEC › Access). */
+@Controller("v1/invites")
+export class InvitePublicController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auth: AuthService,
+    private readonly audit: AuditService,
+  ) {}
+
+  @Get("by-token/:token")
+  async getInviteByToken(@Param("token") token: string) {
+    const invite = await this.prisma.invite.findUnique({ where: { tokenHash: token } });
+    if (!invite || invite.status !== "PENDING" || invite.expiresAt.getTime() < Date.now()) return null;
+    return { email: invite.email, role: invite.role };
+  }
+
+  @Post("accept")
+  @HttpCode(204)
+  async acceptInvite(@Body() body: { token: string; password: string }) {
+    const invite = await this.prisma.invite.findUnique({ where: { tokenHash: body.token } });
+    if (!invite || invite.status !== "PENDING" || invite.expiresAt.getTime() < Date.now()) {
+      httpError(404, "This invite link is not valid any more.");
+    }
+    if (!body.password || body.password.length < 8) httpError(400, "Password must be at least 8 characters.");
+    const passwordHash = await this.auth.hash(body.password);
+    // One login, one workspace: the accepted invite places the login there.
+    const user = await this.prisma.user.upsert({
+      where: { email: invite.email },
+      update: { passwordHash, workspaceId: invite.workspaceId, role: invite.role, status: "ACTIVE" },
+      create: {
+        email: invite.email,
+        displayName: invite.email.split("@")[0],
+        passwordHash,
+        workspaceId: invite.workspaceId,
+        role: invite.role,
+        status: "ACTIVE",
+      },
+    });
+    await this.prisma.membership.upsert({
+      where: { userId: user.id },
+      update: { workspaceId: invite.workspaceId, role: invite.role, status: "ACTIVE" },
+      create: { userId: user.id, workspaceId: invite.workspaceId, role: invite.role, lastSignInAt: null },
+    });
+    await this.prisma.invite.update({ where: { id: invite.id }, data: { status: "ACCEPTED", acceptedAt: new Date() } });
+    await this.audit.write(invite.workspaceId, user.id, "invite-accept", `${invite.email} accepted the invite.`);
+  }
+}
+
 @UseGuards(SessionGuard)
 @Controller("v1")
 export class TeamController {
@@ -125,6 +174,7 @@ export class TeamController {
   }
 
   @Post("team/invite")
+  @HttpCode(200)
   async inviteMember(@Req() req: RequestWithUser, @Body() body: { email: string; role: Role }) {
     const me = this.me(req);
     if (me.role === "AGENT") throw new ForbiddenException("Not authorised.");
@@ -176,44 +226,6 @@ export class TeamController {
     assertCanManageRole(me.role, invite.role);
     await this.prisma.invite.update({ where: { id }, data: { status: "REVOKED" } });
     await this.audit.write(me.workspaceId, me.id, "invite-cancel", `${invite.email} invite revoked.`);
-  }
-
-  @Get("invites/by-token/:token")
-  async getInviteByToken(@Param("token") token: string) {
-    const invite = await this.prisma.invite.findUnique({ where: { tokenHash: token } });
-    if (!invite || invite.status !== "PENDING" || invite.expiresAt.getTime() < Date.now()) return null;
-    return { email: invite.email, role: invite.role };
-  }
-
-  @Post("invites/accept")
-  @HttpCode(204)
-  async acceptInvite(@Body() body: { token: string; password: string }) {
-    const invite = await this.prisma.invite.findUnique({ where: { tokenHash: body.token } });
-    if (!invite || invite.status !== "PENDING" || invite.expiresAt.getTime() < Date.now()) {
-      httpError(404, "This invite link is not valid any more.");
-    }
-    if (!body.password || body.password.length < 8) httpError(400, "Password must be at least 8 characters.");
-    const passwordHash = await this.auth.hash(body.password);
-    // One login, one workspace: the accepted invite places the login there.
-    const user = await this.prisma.user.upsert({
-      where: { email: invite.email },
-      update: { passwordHash, workspaceId: invite.workspaceId, role: invite.role, status: "ACTIVE" },
-      create: {
-        email: invite.email,
-        displayName: invite.email.split("@")[0],
-        passwordHash,
-        workspaceId: invite.workspaceId,
-        role: invite.role,
-        status: "ACTIVE",
-      },
-    });
-    await this.prisma.membership.upsert({
-      where: { userId: user.id },
-      update: { workspaceId: invite.workspaceId, role: invite.role, status: "ACTIVE" },
-      create: { userId: user.id, workspaceId: invite.workspaceId, role: invite.role, lastSignInAt: null },
-    });
-    await this.prisma.invite.update({ where: { id: invite.id }, data: { status: "ACCEPTED", acceptedAt: new Date() } });
-    await this.audit.write(invite.workspaceId, user.id, "invite-accept", `${invite.email} accepted the invite.`);
   }
 
   // ---------- shapes ----------

@@ -100,18 +100,8 @@ export class AuthService {
     });
     const ok = row ? await this.verify(row.codeHash, code.trim()) : false;
     if (!row || !ok) {
-      if (row) {
-        // 5 wrong codes burn the challenge (SPEC › Access).
-        const attempts = row.attempts + 1;
-        if (attempts >= MAX_ATTEMPTS) {
-          await this.prisma.emailCode.delete({ where: { id: row.id } });
-          const entry = this.failures.get(clean) ?? { count: 0, lockedUntil: 0 };
-          entry.lockedUntil = Date.now() + LOCK_MS;
-          this.failures.set(clean, entry);
-        } else {
-          await this.prisma.emailCode.update({ where: { id: row.id }, data: { attempts } });
-        }
-      }
+      // 5 wrong codes (per email, across new codes too) → 60 s lock (SPEC › Access).
+      this.registerPasswordFail(clean);
       throw new HttpException("Wrong or expired code.", 401);
     }
     await this.prisma.emailCode.update({ where: { id: row.id }, data: { usedAt: new Date() } });
