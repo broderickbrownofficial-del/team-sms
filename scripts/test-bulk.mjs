@@ -162,13 +162,15 @@ async function main() {
   check("counts match the recipient rows", progress.json?.counts?.sent === (await q(`SELECT count(*)::int AS n FROM "BulkJobRecipient" WHERE "jobId" = $1 AND status = 'SENT'`, [jobId])).rows[0].n);
   await db.end();
 
-  // ---------- 3. pause / resume / cancel (a big-enough campaign to still be running) ----------
+  // ---------- 3. pause / resume / cancel ----------
+  // The delivery window defers the sends (23:59 local is always later today),
+  // so the campaign is deterministically RUNNING-but-waiting.
   const pauseRows = Array.from({ length: 10 }, (_, i) => ({ phone: phone(700 + i) }));
   const pausedJob = await call("/api/v1/bulk/jobs", {
     method: "POST", cookie,
-    body: { name: "Pause test", via: "NUMBER", body: "pause test", duplicatesAllowed: false, schedule: { at: null, dripCount: null, dripMinutes: null, windowStart: null, windowEnd: null, windowOff: true }, recipients: pauseRows },
+    body: { name: "Pause test", via: "NUMBER", body: "pause test", duplicatesAllowed: false, schedule: { at: null, dripCount: null, dripMinutes: null, windowStart: "23:59", windowEnd: "23:59", windowOff: false }, recipients: pauseRows },
   });
-  await new Promise((r) => setTimeout(r, 1200)); // ~1 send in, 9 to go
+  await new Promise((r) => setTimeout(r, 1500));
   await call(`/api/v1/bulk/jobs/${pausedJob.json?.id}/pause`, { method: "POST", cookie });
   const pausedState = await call(`/api/v1/bulk/jobs/${pausedJob.json?.id}`, { cookie });
   check("pause → PAUSED", pausedState.json?.status === "PAUSED", `got ${pausedState.json?.status}`);
