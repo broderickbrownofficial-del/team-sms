@@ -28,6 +28,7 @@ async function call(path, { method = "GET", body, cookie } = {}) {
     method,
     headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20_000),
   });
   const json = res.status === 204 ? null : await res.json().catch(() => null);
   const setCookie = res.headers.get("set-cookie") ?? "";
@@ -45,6 +46,9 @@ async function login(email, password) {
 function phone(i) {
   return `+1201${String(6600000 + i).slice(0, 7)}`;
 }
+
+// The test must NEVER hang the CI step: hard exit + a progress trace.
+setTimeout(() => { console.error("[test] HARD TIMEOUT — the test overran 6 minutes"); process.exit(1); }, 6 * 60_000);
 
 async function main() {
   const owner = await login(OWNER.email, OWNER.password);
@@ -178,6 +182,7 @@ async function main() {
   check("cancel → CANCELLED", cancel.status === 204 && cancelled.json?.status === "CANCELLED", `got ${cancelled.json?.status}`);
 
   // ---------- 4. scheduling > 30 days rejected ----------
+  console.log("[test] the 30-day schedule check…");
   const far = new Date(Date.now() + 40 * 86_400_000).toISOString();
   const tooFar = await call("/api/v1/bulk/jobs", {
     method: "POST", cookie,
@@ -185,6 +190,7 @@ async function main() {
   });
   check("schedule > 30 days → 400", tooFar.status === 400, `got ${tooFar.status}`);
 
+  console.log(`[test] reached the end of main()`);
   console.log(failures === 0 ? "BULK TESTS: all pass" : `BULK TESTS: ${failures} failure(s)`);
   process.exitCode = failures === 0 ? 0 : 1;
 }
