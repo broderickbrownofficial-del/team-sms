@@ -162,15 +162,13 @@ async function main() {
   check("counts match the recipient rows", progress.json?.counts?.sent === (await q(`SELECT count(*)::int AS n FROM "BulkJobRecipient" WHERE "jobId" = $1 AND status = 'SENT'`, [jobId])).rows[0].n);
   await db.end();
 
-  // ---------- 3. pause / resume / cancel ----------
-  const list = await call("/api/v1/lists", { method: "POST", cookie, body: { name: "Bulk pause list" } });
-  const c2 = await call("/api/v1/contacts?pageSize=50", { cookie });
-  await call(`/api/v1/lists/${list.json.id}/contacts`, { method: "POST", cookie, body: { contactIds: c2.json.items.slice(0, 6).map((c) => c.id) } });
+  // ---------- 3. pause / resume / cancel (a big-enough campaign to still be running) ----------
+  const pauseRows = Array.from({ length: 10 }, (_, i) => ({ phone: phone(700 + i) }));
   const pausedJob = await call("/api/v1/bulk/jobs", {
     method: "POST", cookie,
-    body: { name: "Pause test", via: "NUMBER", body: "pause test", duplicatesAllowed: false, schedule: { at: null, dripCount: null, dripMinutes: null, windowStart: null, windowEnd: null, windowOff: true }, recipients: [{ phone: phone(700) }, { phone: phone(701) }] },
+    body: { name: "Pause test", via: "NUMBER", body: "pause test", duplicatesAllowed: false, schedule: { at: null, dripCount: null, dripMinutes: null, windowStart: null, windowEnd: null, windowOff: true }, recipients: pauseRows },
   });
-  await new Promise((r) => setTimeout(r, 2500));
+  await new Promise((r) => setTimeout(r, 1200)); // ~1 send in, 9 to go
   await call(`/api/v1/bulk/jobs/${pausedJob.json?.id}/pause`, { method: "POST", cookie });
   const pausedState = await call(`/api/v1/bulk/jobs/${pausedJob.json?.id}`, { cookie });
   check("pause → PAUSED", pausedState.json?.status === "PAUSED", `got ${pausedState.json?.status}`);
@@ -192,7 +190,8 @@ async function main() {
 
   console.log(`[test] reached the end of main()`);
   console.log(failures === 0 ? "BULK TESTS: all pass" : `BULK TESTS: ${failures} failure(s)`);
-  process.exitCode = failures === 0 ? 0 : 1;
+  // The spawned worker's handles keep the loop alive — leave explicitly.
+  process.exit(failures === 0 ? 0 : 1);
 }
 
 main().catch((e) => {
