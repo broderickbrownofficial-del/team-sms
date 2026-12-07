@@ -21,6 +21,19 @@ if (!ENCRYPTION_KEY || ENCRYPTION_KEY.length !== 64) {
   process.exit(1);
 }
 
+// A tiny cookie jar: keeps the session + csrf cookies, echoes the csrf header.
+const JAR = {};
+function jarCookieHeader() {
+  return Object.entries(JAR).map(([k, v]) => `${k}=${v}`).join("; ");
+}
+function jarFromResponse(res) {
+  const raw = res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get("set-cookie")].filter(Boolean);
+  for (const line of raw) {
+    const m = /^([^=;]+)=([^;]*)/.exec(line);
+    if (m && ["sms_session", "sms_csrf"].includes(m[1])) JAR[m[1]] = decodeURIComponent(m[2]);
+  }
+}
+
 let failures = 0;
 function check(name, ok, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
@@ -50,11 +63,13 @@ const CHANNEL_ID = "ch-test-" + crypto.randomUUID().slice(0, 8);
 const NUMBER = "+15550100099";
 
 async function call(path, { method = "GET", body, cookie } = {}) {
+  const headers = { "content-type": "application/json", ...(cookie ? { cookie } : { cookie: jarCookieHeader() }), ...(JAR.sms_csrf ? { "x-csrf-token": JAR.sms_csrf } : {}) };
   const res = await fetch(`${API}${path}`, {
     method,
-    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
+  jarFromResponse(res);
   const json = res.status === 204 ? null : await res.json().catch(() => null);
   const setCookie = res.headers.get("set-cookie") ?? "";
   const session = /sms_session=([^;]+)/.exec(setCookie)?.[1];
