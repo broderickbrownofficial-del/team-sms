@@ -9,6 +9,7 @@ import { QueueService } from "../channels/queue.service";
 
 /** Auto action rules (SPEC › Auto actions), internal chat, and the public
  *  API-key send-message endpoint (docs/SPEC.md › Settings › API). */
+@UseGuards(SessionGuard)
 @Controller("v1")
 export class AutomationController {
   constructor(
