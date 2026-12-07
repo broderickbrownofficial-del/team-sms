@@ -79,21 +79,27 @@ async function main() {
   });
   check("rule updated → enabled with keywords", updated.status === 200 && updated.json?.enabled === true, `got ${updated.status} ${JSON.stringify(updated.json).slice(0, 160)}`);
 
-  // fire it: a signed inbound webhook with the keyword (the channel from the seed)
-  const channel = (await call("/api/v1/channels", { cookie })).json?.[0];
+  // fire it: a signed inbound webhook on a KNOWN-credential Twilio channel
+  // (inserted into the DB with the server's own encryption key).
   const crypto = await import("node:crypto");
   const db = new PgClient({ connectionString: process.env.DATABASE_URL });
   await db.connect();
-  const creds = await db.query(`SELECT "credentialsEnc" FROM "Channel" WHERE id = $1`, [channel.id]);
   const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
-  function decryptSecret(payload) {
-    const [version, ivB64, tagB64, dataB64] = payload.split(":");
-    const decipher = crypto.createDecipheriv("aes-256-gcm", Buffer.from(ENCRYPTION_KEY, "hex"), Buffer.from(ivB64, "base64"));
-    decipher.setAuthTag(Buffer.from(tagB64, "base64"));
-    return Buffer.concat([decipher.update(Buffer.from(dataB64, "base64")), decipher.final()]).toString("utf8");
+  function encryptSecret(plaintext) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", Buffer.from(ENCRYPTION_KEY, "hex"), iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+    return `v1:${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${encrypted.toString("base64")}`;
   }
-  const credRow = creds.rows[0];
-  const credentials = credRow?.credentialsEnc ? JSON.parse(decryptSecret(credRow.credentialsEnc)) : { authToken: "test-token-not-real" };
+  const TOKEN = "AUTESTTOKEN" + "1234567890abcdef";
+  const CHANNEL_ID = "ch-platform-twilio-" + crypto.randomUUID().slice(0, 8);
+  await db.query(
+    `INSERT INTO "Channel" (id, "workspaceId", type, name, number, "credentialsEnc", config, "updatedAt")
+     VALUES ($1, 'ws-hq', 'SMS_TWILIO', 'Platform Twilio', '+15550100800', $2, '{}', now())`,
+    [CHANNEL_ID, encryptSecret(JSON.stringify({ accountSid: "AC" + "c".repeat(32), authToken: TOKEN }))],
+  );
+  const credentials = { authToken: TOKEN };
+  const channel = { id: CHANNEL_ID, number: "+15550100800" };
 
   function twilioSignature(authToken, url, params) {
     const sorted = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join("");
