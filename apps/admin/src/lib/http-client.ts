@@ -17,11 +17,17 @@ function apiBase(): string {
   return process.env.NEXT_PUBLIC_API_URL ?? "";
 }
 
+function csrfHeader(): Record<string, string> {
+  if (typeof document === "undefined") return {};
+  const match = /(?:^;|; )sms_csrf=([^;]+)/.exec(document.cookie) ?? /(?:^|; )sms_csrf=([^;]+)/.exec(document.cookie);
+  return match ? { "x-csrf-token": decodeURIComponent(match[1]) } : {};
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${apiBase()}${path}`, {
     ...init,
     credentials: "include",
-    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+    headers: { "content-type": "application/json", ...csrfHeader(), ...(init?.headers ?? {}) },
   });
   if (res.status === 204) return undefined as T;
   const json = await res.json().catch(() => null);

@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from "@nestjs/common"
 import { Response } from "express";
 import { AuditService } from "./audit.service";
 import { AuthService, SESSION_COOKIE } from "./auth.service";
+import { CSRF_COOKIE, newCsrfToken } from "./csrf.guard";
 import { RequestWithUser, SessionGuard } from "./session.guard";
 
 @Controller("v1")
@@ -45,6 +46,14 @@ export class AuthController {
     });
     const cookie = this.auth.sessionCookie(tokenHash);
     res.cookie(cookie.name, cookie.value, cookie.options);
+    // Double-submit CSRF token: readable by our JS, echoed in x-csrf-token.
+    res.cookie(CSRF_COOKIE, newCsrfToken(), {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 30 * 86_400_000,
+    });
     return { user };
   }
 

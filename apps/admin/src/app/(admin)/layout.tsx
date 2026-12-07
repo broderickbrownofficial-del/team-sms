@@ -58,6 +58,24 @@ function Shell({ children }: { children: React.ReactNode }) {
       .finally(() => setChecked(true));
   }, [pathname]);
 
+  useEffect(() => {
+    const report = (message: string, stack?: string) => {
+      fetch("/api/v1/client-errors", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message, stack, url: location.href, userAgent: navigator.userAgent }),
+      }).catch(() => {});
+    };
+    const onError = (e: ErrorEvent) => report(e.message, e.error?.stack);
+    const onRejection = (e: PromiseRejectionEvent) => report(`Unhandled rejection: ${String(e.reason).slice(0, 300)}`, e.reason?.stack);
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
+
   if (!me) return null;
 
   const isOwner = me.role === "OWNER";

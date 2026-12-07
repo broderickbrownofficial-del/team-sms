@@ -2,6 +2,9 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    # No ports: postgres/redis are reachable ONLY from the internal network.
+    networks:
+      - internal
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sms}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
@@ -17,6 +20,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    networks:
+      - internal
     volumes:
       - redisdata:/data
     healthcheck:
@@ -30,6 +35,8 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
+    networks:
+      - internal
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-sms}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sms}
       REDIS_URL: redis://redis:6379
@@ -41,6 +48,9 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
       WEB_URL: ${WEB_URL:-}
+      PUBLIC_URL: https://app.${DOMAIN}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      NODE_ENV: production
     depends_on:
       postgres:
         condition: service_healthy
@@ -52,10 +62,17 @@ services:
       context: .
       dockerfile: apps/worker/Dockerfile
     restart: unless-stopped
+    networks:
+      - internal
     environment:
       REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sms}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sms}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set in .env}
+      SENTRY_DSN: ${SENTRY_DSN:-}
       FAKE_FAILURE_RATE: "0"
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
 
@@ -86,6 +103,8 @@ services:
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN:?set in .env}
+      # Optional: restrict /admin to these IPs (space-separated), e.g. "203.0.113.7"
+      ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -93,6 +112,24 @@ services:
     depends_on:
       - api
       - web
+
+  uptime:
+    image: curlimages/curl:latest
+    restart: unless-stopped
+    networks:
+      - internal
+    depends_on:
+      - api
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      'while true; do
+         code=$$(curl -s -o /dev/null -m 10 -w "%{http_code}" http://api:3000/api/health || echo 000);
+         if [ "$$code" != "200" ]; then echo "[$$(date -u)] API DOWN ($$code)"; fi;
+         [ -n "$$HEARTBEAT_URL" ] && curl -s -m 10 "$$HEARTBEAT_URL" >/dev/null || true;
+         sleep 60;
+       done'
+    environment:
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
 
   backup:
     build:
@@ -119,3 +156,7 @@ volumes:
   redisdata:
   caddy_data:
   caddy_config:
+
+networks:
+  internal:
+  default:

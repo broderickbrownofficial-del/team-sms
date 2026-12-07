@@ -8,7 +8,12 @@ import { createAdapter } from "@socket.io/redis-adapter";
 import { AppModule } from "./app.module";
 import { EventsGateway } from "./events/events.gateway";
 import { SessionGuard } from "./auth/session.guard";
+import { initErrorTracking } from "./common/error-tracking";
 import { TestErrorFilter } from "./common/test-error.filter";
+import { CsrfGuard } from "./auth/csrf.guard";
+
+initErrorTracking();
+process.on("unhandledRejection", (e) => console.error("[unhandledRejection]", e));
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -22,6 +27,7 @@ async function bootstrap() {
   app.enableCors({ origin: origins, credentials: true });
   app.use(cookieParser());
   app.useGlobalFilters(new TestErrorFilter());
+  app.useGlobalGuards(new CsrfGuard());
   // Contact-import sheets ride in the JSON body (50k+ rows); Twilio webhooks
   // arrive form-encoded. Raw bodies stay available for signature checks.
   app.useBodyParser("json", { limit: "64mb" });

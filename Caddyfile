@@ -5,6 +5,25 @@
 
 # Team app + admin panel on app.<domain>.
 app.{$DOMAIN} {
+	# Security headers (the static export can't set headers itself).
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	# OPTIONAL: restrict /admin to your own IP addresses.
+	# Fill ADMIN_ALLOWED_IPS in .env (space-separated), e.g. "203.0.113.7 198.51.100.0/24".
+	@not_admin_ip {
+		path /admin*
+		not client_ip {$ADMIN_ALLOWED_IPS}
+	}
+	respond @not_admin_ip 403
+
 	handle /admin/* {
 		reverse_proxy admin:3001
 	}

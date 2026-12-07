@@ -15,6 +15,11 @@ import { HttpAdminClient } from "./http-client";
 const MODE = (process.env.NEXT_PUBLIC_DATA ?? "mock") as "mock" | "api";
 
 export function getAdminClient(): ApiClient {
-  if (MODE !== "api") return getApiClient();
-  return new HttpAdminClient() as unknown as ApiClient;
+  // Production builds have NO mock — always the real API. The static GitHub
+  // Pages preview keeps the mock (it has no API to talk to).
+  const isPagesPreview = process.env.NEXT_PUBLIC_PREVIEW_PAGES === "1";
+  if ((process.env.NODE_ENV === "production" && !isPagesPreview) || MODE === "api") {
+    return new HttpAdminClient() as unknown as ApiClient;
+  }
+  return getApiClient();
 }

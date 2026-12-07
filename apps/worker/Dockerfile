@@ -3,9 +3,11 @@ WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/shared/package.json packages/shared/
+COPY packages/mock/package.json packages/mock/
 COPY apps/worker/package.json apps/worker/
-RUN pnpm install --frozen-lockfile --filter @sms/worker --filter @sms/shared
+RUN pnpm install --frozen-lockfile --filter @sms/worker --filter @sms/mock --filter @sms/shared
 COPY packages/shared packages/shared
+COPY packages/mock packages/mock
 COPY apps/worker apps/worker
 RUN pnpm --filter @sms/shared build && pnpm --filter @sms/worker build
 

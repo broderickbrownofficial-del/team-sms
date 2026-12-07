@@ -1,4 +1,7 @@
 import "dotenv/config";
+import { initErrorTracking } from "./error-tracking";
+
+initErrorTracking();
 import { Job, Queue, Worker } from "bullmq";
 import IORedis from "ioredis";
 import { QUEUES, type BulkJobData, type OutboundJobData } from "@sms/shared";

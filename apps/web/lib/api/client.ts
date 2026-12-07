@@ -81,11 +81,16 @@ const WIRED: Partial<Record<FeatureArea, ReadonlyArray<keyof ApiClient>>> = {
 
 /**
  * The data switch: NEXT_PUBLIC_DATA=mock|api (default per area), with
- * NEXT_PUBLIC_DATA_<AREA> overrides — move one area at a time to the API.
+ * NEXT_PUBLIC_DATA_<AREA> overrides. PRODUCTION BUILDS HAVE NO MOCK — they
+ * always talk to the real API (docs/DEPLOY.md).
  */
 export function getClient(area: FeatureArea): ApiClient {
   const mock = getApiClient();
-  if (dataModeFor(area) === "mock") return mock;
+  const isPagesPreview = process.env.NEXT_PUBLIC_PREVIEW_PAGES === "1";
+  if (process.env.NODE_ENV === "production" && !isPagesPreview) {
+    return new HttpApiClient() as unknown as ApiClient;
+  }
+  if (isPagesPreview || dataModeFor(area) === "mock") return mock;
   const wired = WIRED[area];
   if (!wired || wired.length === 0) return mock; // nothing on the real API yet
   const http = new HttpApiClient();

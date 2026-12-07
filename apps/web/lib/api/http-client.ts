@@ -20,6 +20,12 @@ import { apiBaseUrl } from "./config";
  * Areas flip one at a time — see lib/api/config.ts.
  */
 
+function csrfHeader(): Record<string, string> {
+  if (typeof document === "undefined") return {};
+  const match = /(?:^|; )sms_csrf=([^;]+)/.exec(document.cookie);
+  return match ? { "x-csrf-token": decodeURIComponent(match[1]) } : {};
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -28,6 +34,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       credentials: "include",
       headers: {
         "content-type": "application/json",
+        ...csrfHeader(),
         ...(init?.headers ?? {}),
       },
     });
