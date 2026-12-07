@@ -12,8 +12,14 @@ import { DELIVERY_RANK, type MessageStatus } from "@sms/shared";
 
 const prisma = new PrismaClient();
 
+async function workspaceRules(workspaceId: string): Promise<Array<{ type: string; enabled: boolean; config: Record<string, unknown> }>> {
+  const rows = await prisma.autoAction.findMany({ where: { workspaceId } });
+  return rows.map((r) => ({ type: r.type, enabled: r.enabled, config: (r.config ?? {}) as Record<string, unknown> }));
+}
+
 /** Live relay to the API's Socket.IO gateway (redis pub/sub). */
 import IORedis from "ioredis";
+import { dispatchOutgoingWebhooks } from "./platform";
 const redis = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: null, lazyConnect: true });
 redis.connect().catch(() => {});
 async function emit(workspaceId: string, event: string, data: unknown): Promise<void> {
@@ -60,6 +66,16 @@ async function markProcessed(id: string): Promise<void> {
   await prisma.webhookEvent.update({ where: { id }, data: { processedAt: new Date() } });
 }
 
+function isAfterHours(hours: Record<string, { open: string; close: string } | null>): boolean {
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const now = new Date();
+  const today = hours[days[now.getDay()]];
+  if (!today) return true;
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return minutes < toMin(today.open) || minutes >= toMin(today.close);
+}
+
 /** Statuses only move FORWARD (QUEUED → SENT → DELIVERED); a late "sent"
  *  receipt never drags a delivered message back (docs/SPEC.md › Channels). */
 async function applyStatus(
@@ -88,6 +104,9 @@ async function applyStatus(
     },
   });
   await emit(workspaceId, "message:status", {
+    conversationId: message.conversationId, messageId: message.id, status: incoming,
+  });
+  await dispatchOutgoingWebhooks(workspaceId, `message.${incoming.toLowerCase()}`, {
     conversationId: message.conversationId, messageId: message.id, status: incoming,
   });
 }
@@ -122,6 +141,7 @@ async function applyInbound(
 
   // ---------- compliance keywords FIRST (docs/SPEC.md › Auto actions) ----------
   const word = body.trim().toUpperCase();
+  const rules = await workspaceRules(channel.workspaceId);
   if (OPT_OUT_KEYWORDS.includes(word)) {
     await optOut(contact.id, channel.workspaceId, word, body, channel.id, payload.MessageSid);
     return; // nothing else runs for an opt-out
@@ -129,6 +149,15 @@ async function applyInbound(
   if (word === "START") {
     await reSubscribe(contact.id, channel.workspaceId);
     // fall through: the message still shows in the thread
+  }
+  // Block on keyword: the extra words configured in Auto actions.
+  const keywordRule = rules.find((r) => r.type === "BLOCK_ON_KEYWORD" && r.enabled);
+  const blockedWords = ((keywordRule?.config.keywords as string[] | undefined) ?? []).map((k) => k.toUpperCase());
+  if (keywordRule && blockedWords.some((k) => body.toUpperCase().includes(k))) {
+    await prisma.contact.update({ where: { id: contact.id }, data: { blocked: true, blockedAt: new Date() } });
+    await prisma.autoActionLog.create({
+      data: { workspaceId: channel.workspaceId, type: "BLOCK_ON_KEYWORD", at: new Date(), detail: `Blocked ${phone} — the message matched a blocked keyword.` },
+    });
   }
 
   // Find-or-create the open conversation with this contact.
@@ -179,6 +208,34 @@ async function applyInbound(
       body,
       contactName: `${contact.firstName ?? ""} ${contact.lastName ?? ""}`.trim() || phone,
     },
+  });
+
+  // After-hours auto reply (rule-gated; SPEC › Auto actions).
+  const afterHours = rules.find((r) => r.type === "AFTER_HOURS_REPLY" && r.enabled);
+  if (afterHours) {
+    const hours = (afterHours.config.hours ?? {}) as Record<string, { open: string; close: string } | null>;
+    if (isAfterHours(hours)) {
+      const reply = String((afterHours.config.message as string) ?? "We're away — we'll reply during business hours.");
+      await prisma.message.create({
+        data: {
+          workspaceId: channel.workspaceId,
+          conversationId: conversation.id,
+          direction: "OUTBOUND",
+          status: "SENT",
+          body: reply,
+          senderName: "Auto reply",
+          to: phone,
+        },
+      });
+      await prisma.autoActionLog.create({
+        data: { workspaceId: channel.workspaceId, type: "AFTER_HOURS_REPLY", at: new Date(), detail: "Auto-replied outside business hours." },
+      });
+    }
+  }
+
+  // Outgoing webhooks: signed, retried, logged (SPEC › Settings › Webhooks).
+  await dispatchOutgoingWebhooks(channel.workspaceId, "message.received", {
+    conversationId: conversation.id, contactId: contact.id, from: phone, body,
   });
 
   // HELP always gets an automatic reply with the business name + opt-out text.

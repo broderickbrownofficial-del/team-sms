@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { DELIVERY_RANK } from "@sms/shared";
 import IORedis from "ioredis";
 import crypto from "node:crypto";
+import { mail } from "./platform";
 
 /**
  * Bulk fan-out (docs/SPEC.md › Bulk messaging): one recipient per number with
@@ -248,18 +249,18 @@ function renderBody(body: string, phone: string): string {
 }
 
 async function emailCompletion(workspaceId: string, jobId: string, name: string, total: number, failed: number): Promise<void> {
-  // Completion email to the Owner/Admins (SPEC › Notifications).
+  // Completion email to the Owner/Admins, gated per their notification settings.
   const admins = await prisma.user.findMany({
     where: { workspaceId, role: { in: ["OWNER", "ADMIN"] }, status: "ACTIVE" },
-    select: { email: true },
   });
   for (const a of admins) {
-    await emit(workspaceId, "email:send", {
-      to: a.email,
-      subject: `Campaign "${name}" finished`,
-      body: `The campaign for ${total} recipients finished. ${failed} failed — export the failures from the campaign screen.`,
-      jobId,
-    });
+    const prefs = (a.preferences ?? {}) as { bulkJobEmails?: boolean };
+    if (prefs.bulkJobEmails === false) continue;
+    await mail(
+      a.email,
+      `Campaign "${name}" finished`,
+      `The campaign for ${total} recipients finished. ${failed} failed — export the failures from the campaign screen. (job ${jobId})`,
+    );
   }
 }
 

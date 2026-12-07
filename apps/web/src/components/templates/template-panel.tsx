@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import type { Contact, Template } from "@sms/shared";
 import { resolveTemplate } from "@sms/shared";
-import { getApiClient } from "@/lib/api/client";
+import { getClient } from "@/lib/api/client";
 import { useWorkspace } from "@/components/shell/workspace-context";
 import { Button } from "@sms/ui";
 import { Input } from "@sms/ui";
@@ -25,7 +25,7 @@ export function TemplatePanel({
   const { workspace } = useWorkspace();
 
   const load = () => {
-    getApiClient()
+    getClient("compose")
       .listTemplates()
       .then(setTemplates)
       .catch(() => {});
@@ -76,7 +76,7 @@ export function TemplatePanel({
         open={creating}
         onClose={() => setCreating(false)}
         onSave={async (input) => {
-          await getApiClient().createTemplate(input);
+          await getClient("compose").createTemplate(input);
           load();
         }}
       />

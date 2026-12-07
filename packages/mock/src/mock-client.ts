@@ -475,6 +475,9 @@ export class MockApiClient implements ApiClient {
         contactPanelDefaultTab: "Profile",
         openFollowUpFormByDefault: false,
         defaultFollowUpTags: ["call back"],
+        browserPushOnNewMessage: false,
+        dailyPerformanceEmail: true,
+        bulkJobEmails: true,
       });
     }
     return this.preferencesByUser.get(key)!;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarClock, CheckCircle2 } from "lucide-react";
 import type { FollowUp, Membership } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
+import { getClient } from "@/lib/api/client";
 import { relative } from "@sms/ui/time";
 import { Badge } from "@sms/ui";
 import { Button } from "@sms/ui";
@@ -24,11 +25,11 @@ export function FollowUpsView() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    getApiClient()
+    getClient("settings")
       .listFollowUps()
       .then(setFollowUps)
       .catch(() => {});
-    getApiClient()
+    getClient("settings")
       .listTeam()
       .then(setMembers)
       .catch(() => {});
@@ -69,7 +70,7 @@ export function FollowUpsView() {
 
   function done(id: string) {
     setBusyId(id);
-    getApiClient()
+    getClient("settings")
       .markFollowUpDone(id)
       .then(() => {
         toast("success", "Follow-up marked done.");

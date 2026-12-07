@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BellOff, BellRing, Paperclip, Send, Smile } from "lucide-react";
 import type { InternalChatMessage } from "@sms/shared";
 import { ApiError, getApiClient, safeStorage } from "@/lib/api/client";
+import { getClient } from "@/lib/api/client";
 import { relative } from "@sms/ui/time";
 import { Avatar } from "@sms/ui";
 import { Button } from "@sms/ui";
@@ -31,7 +32,7 @@ export function InternalChatView() {
   }, []);
 
   const load = useCallback(() => {
-    getApiClient()
+    getClient("chat")
       .listInternalChat()
       .then(setMessages)
       .catch(() => {});
@@ -39,7 +40,7 @@ export function InternalChatView() {
 
   useEffect(() => {
     load();
-    const off = getApiClient().onIncoming((e) => {
+    const off = getClient("chat").onIncoming((e) => {
       if (e.type !== "chat") return;
       load();
       if (!mutedRef.current) toast("info", "New message in internal chat.");
@@ -55,7 +56,7 @@ export function InternalChatView() {
     if (!draft.trim() && !media) return;
     setSending(true);
     try {
-      await getApiClient().sendInternalChat({ body: draft.trim(), mediaUrls: media ? [media.url] : [] });
+      await getClient("chat").sendInternalChat({ body: draft.trim(), mediaUrls: media ? [media.url] : [] });
       setDraft("");
       setMedia(null);
       load();

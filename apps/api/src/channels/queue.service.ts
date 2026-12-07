@@ -69,6 +69,18 @@ export class QueueService implements OnModuleDestroy {
     }
   }
 
+  /** Publish a workspace event for the Socket.IO gateway (redis pub/sub). */
+  async publishWsEvent(workspaceId: string, event: string, data: unknown): Promise<void> {
+    try {
+      if (this.connection.status !== "ready" && this.connection.status !== "connecting") {
+        this.connection.connect().catch(() => {});
+      }
+      await this.connection.publish("ws-events", JSON.stringify({ workspaceId, event, data }));
+    } catch {
+      /* best-effort */
+    }
+  }
+
   async enqueueBulkJob(jobId: string): Promise<void> {
     if (!this.enabled) return;
     if (this.connection.status !== "ready" && this.connection.status !== "connecting") {

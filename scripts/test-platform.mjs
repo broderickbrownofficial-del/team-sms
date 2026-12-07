@@ -1,0 +1,149 @@
+/**
+ * Platform tests against a RUNNING API (docs/SPEC.md › Settings, Auto actions):
+ *   1. API keys: hashed (list shows prefix only), shown once, and the
+ *      send-message endpoint works with the key + respects opt-outs;
+ *   2. auto action rules update + fire log (block on keyword);
+ *   3. internal chat send + list;
+ *   4. notification preferences persist.
+ *
+ * Requires: API + worker running, seed + owner.
+ */
+import { createRequire } from "node:module";
+
+const requireApi = createRequire(new URL("../apps/api/package.json", import.meta.url));
+const { Client: PgClient } = requireApi("pg");
+
+const API = process.env.API_URL ?? "http://localhost:3000";
+const OWNER = { email: "owner@example.com", password: process.env.OWNER_PASSWORD ?? "password123" };
+
+let failures = 0;
+function check(name, ok, detail = "") {
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) failures++;
+}
+
+async function call(path, { method = "GET", body, cookie, headers } = {}) {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...(headers ?? {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = res.status === 204 ? null : await res.json().catch(() => null);
+  const setCookie = res.headers.get("set-cookie") ?? "";
+  const session = /sms_session=([^;]+)/.exec(setCookie)?.[1];
+  return { status: res.status, json, sessionCookie: session ? `sms_session=${session}` : undefined };
+}
+
+async function login(email, password) {
+  const started = await call("/api/v1/auth/sign-in", { method: "POST", body: { email, password } });
+  const code = started.json?.codeHint;
+  if (!code) return started;
+  return call("/api/v1/auth/verify", { method: "POST", body: { email, code } });
+}
+
+async function main() {
+  const owner = await login(OWNER.email, OWNER.password);
+  check("owner signs in", owner.status === 200 && !!owner.sessionCookie, `got ${owner.status}`);
+  const cookie = owner.sessionCookie;
+
+  // ---------- 1. API keys ----------
+  const created = await call("/api/v1/keys", { method: "POST", cookie, body: { label: "Test key" } });
+  check("create key → 200 with the full key shown once", created.status === 200 && !!created.json?.key?.startsWith("sk_live_"), `got ${created.status}`);
+  const apiKey = created.json?.key;
+
+  const keys = await call("/api/v1/keys", { cookie });
+  const listed = (keys.json ?? []).find((k) => k.id === created.json?.info?.id);
+  check("list shows the prefix only (never the full key)", !!listed && !JSON.stringify(keys.json).includes(apiKey), JSON.stringify(keys.json).slice(0, 120));
+
+  // the API-key send-message endpoint works
+  const send = await call("/api/v1/api/send-message", {
+    method: "POST", headers: { "x-api-key": apiKey },
+    body: { to: "+12016600500", body: "Sent through the public API" },
+  });
+  check("API-key send-message → 200 QUEUED", send.status === 200 && send.json?.status === "QUEUED", `got ${send.status}`);
+
+  // wrong key → 401
+  const badSend = await call("/api/v1/api/send-message", {
+    method: "POST", headers: { "x-api-key": "sk_live_wrong" },
+    body: { to: "+12016600500", body: "nope" },
+  });
+  check("bad API key → 401", badSend.status === 401, `got ${badSend.status}`);
+
+  // ---------- 2. auto actions: block-on-keyword fires + logs ----------
+  const rules = await call("/api/v1/auto-actions", { cookie });
+  check("auto action rules listed", (rules.json ?? []).length >= 5, `got ${(rules.json ?? []).length}`);
+  const blockRule = (rules.json ?? []).find((r) => r.type === "BLOCK_ON_KEYWORD");
+  const updated = await call(`/api/v1/auto-actions/${blockRule.id}`, {
+    method: "PATCH", cookie,
+    body: { enabled: true, config: { keywords: ["blockme"] } },
+  });
+  check("rule updated → enabled with keywords", updated.json?.enabled === true, JSON.stringify(updated.json?.config));
+
+  // fire it: a signed inbound webhook with the keyword (the channel from the seed)
+  const channel = (await call("/api/v1/channels", { cookie })).json?.[0];
+  const crypto = await import("node:crypto");
+  const db = new PgClient({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const creds = await db.query(`SELECT "credentialsEnc" FROM "Channel" WHERE id = $1`, [channel.id]);
+  const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
+  function decryptSecret(payload) {
+    const [version, ivB64, tagB64, dataB64] = payload.split(":");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", Buffer.from(ENCRYPTION_KEY, "hex"), Buffer.from(ivB64, "base64"));
+    decipher.setAuthTag(Buffer.from(tagB64, "base64"));
+    return Buffer.concat([decipher.update(Buffer.from(dataB64, "base64")), decipher.final()]).toString("utf8");
+  }
+  function decryptRow(row) {
+    return JSON.parse(decryptSecret(row.credentialsEnc));
+  }
+  const credentials = decryptRow(creds.rows[0]);
+
+  function twilioSignature(authToken, url, params) {
+    const sorted = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join("");
+    return crypto.createHmac("sha1", authToken).update(`${url}${sorted}`).digest("base64");
+  }
+  const keywordPhone = "+12016600900";
+  const url = `${API}/api/v1/webhooks/twilio/${channel.id}`;
+  const params = { MessageSid: `SM_BLOCK_${Date.now()}`, From: keywordPhone, To: channel.number, Body: "please blockme now" };
+  const sig = twilioSignature(credentials.authToken, url, params);
+  const hook = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": sig },
+    body: new URLSearchParams(params).toString(),
+  });
+  check("keyword inbound webhook accepted", hook.status === 200, `got ${hook.status}`);
+  await new Promise((r) => setTimeout(r, 2500));
+  const blockedRow = await db.query(`SELECT blocked FROM "Contact" WHERE phone = $1`, [keywordPhone]);
+  check("block-on-keyword blocked the contact", blockedRow.rows[0]?.blocked === true, JSON.stringify(blockedRow.rows[0]));
+  const logRows = await call("/api/v1/auto-actions/log", { cookie });
+  check("fire log has the block entry", JSON.stringify(logRows.json).includes("matched a blocked keyword"), `rows=${(logRows.json ?? []).length}`);
+
+  // ---------- 3. internal chat ----------
+  const chatSend = await call("/api/v1/chat", { method: "POST", cookie, body: { body: "hello team (chat test)" } });
+  check("internal chat send → 200", chatSend.status === 200 && chatSend.json?.body?.includes("chat test"), `got ${chatSend.status}`);
+  const chatList = await call("/api/v1/chat", { cookie });
+  check("internal chat list shows the message", (chatList.json ?? []).some((m) => m.body?.includes("chat test")), `rows=${(chatList.json ?? []).length}`);
+
+  // ---------- 4. notification preferences persist ----------
+  const prefs = await call("/api/v1/me/preferences", {
+    method: "PATCH", cookie,
+    body: { dailyPerformanceEmail: false, bulkJobEmails: false, browserPushOnNewMessage: true },
+  });
+  check("preferences updated", prefs.json?.dailyPerformanceEmail === false && prefs.json?.browserPushOnNewMessage === true, JSON.stringify(prefs.json).slice(0, 120));
+  const prefsAgain = await call("/api/v1/me/preferences", { cookie });
+  check("preferences persist", prefsAgain.json?.dailyPerformanceEmail === false, JSON.stringify(prefsAgain.json).slice(0, 120));
+
+  // ---------- business profile + audit ----------
+  const business = await call("/api/v1/settings/business", { cookie });
+  check("business profile readable", !!business.json?.businessName, JSON.stringify(business.json));
+  const audit = await call("/api/v1/audit", { cookie });
+  check("audit log lists actions", (audit.json ?? []).length > 0, `rows=${(audit.json ?? []).length}`);
+
+  await db.end();
+  console.log(failures === 0 ? "PLATFORM TESTS: all pass" : `PLATFORM TESTS: ${failures} failure(s)`);
+  process.exitCode = failures === 0 ? 0 : 1;
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

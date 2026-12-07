@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Clock, ShieldAlert, Archive, Tag, FolderInput, ScrollText } from "lucide-react";
 import type { AutoActionLogEntry, AutoActionRule, AutoActionType, ContactList } from "@sms/shared";
 import { ApiError, getApiClient } from "@/lib/api/client";
+import { getClient } from "@/lib/api/client";
 import { Button } from "@sms/ui";
 import { Input } from "@sms/ui";
 import { Select } from "@sms/ui";
@@ -25,15 +26,15 @@ export function AutoActionsView() {
   const [expanded, setExpanded] = useState<AutoActionType | null>(null);
 
   const load = useCallback(() => {
-    getApiClient().listAutoActions().then(setRules).catch(() => {});
-    getApiClient().listAutoActionLog().then(setLog).catch(() => {});
-    getApiClient().listLists().then(setLists).catch(() => {});
+    getClient("settings").listAutoActions().then(setRules).catch(() => {});
+    getClient("settings").listAutoActionLog().then(setLog).catch(() => {});
+    getClient("settings").listLists().then(setLists).catch(() => {});
   }, []);
 
   useEffect(load, [load]);
 
   function save(rule: AutoActionRule, patch: { enabled?: boolean; config?: Record<string, unknown> }, note: string) {
-    getApiClient()
+    getClient("settings")
       .updateAutoAction(rule.type, patch)
       .then(() => {
         toast("success", note);

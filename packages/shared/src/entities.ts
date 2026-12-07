@@ -19,6 +19,10 @@ export interface Preferences {
   contactPanelDefaultTab: "Profile" | "Notes" | "Follow-ups";
   openFollowUpFormByDefault: boolean;
   defaultFollowUpTags: string[];
+  // Notifications (SPEC › Settings › Notifications)
+  browserPushOnNewMessage: boolean;
+  dailyPerformanceEmail: boolean;
+  bulkJobEmails: boolean;
 }
 
 /** Only the prefix is ever listed again — the full key is shown once at creation. */

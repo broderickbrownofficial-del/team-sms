@@ -6,7 +6,16 @@
  * NEXT_PUBLIC_DATA=mock|api sets the default for all areas; a per-area env
  * overrides it, e.g. NEXT_PUBLIC_DATA_INBOX=api.
  */
-export type FeatureArea = "auth" | "inbox" | "compose" | "contacts" | "bulk" | "channels" | "settings" | "admin";
+export type FeatureArea =
+  | "auth"
+  | "inbox"
+  | "compose"
+  | "contacts"
+  | "bulk"
+  | "channels"
+  | "settings"
+  | "chat"
+  | "admin";
 
 export type DataMode = "mock" | "api";
 

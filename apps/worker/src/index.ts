@@ -6,6 +6,7 @@ import { processWebhookEvent } from "./process-webhook";
 import { processImportJob } from "./process-import";
 import { sendOutboundMessage } from "./send-outbound";
 import { processBulkJobChunk, resumeInterruptedBulkJobs } from "./process-bulk";
+import { mail, prisma, sendDailySummary } from "./platform";
 
 /**
  * Background worker in its own container, so bulk sends survive restarts and
@@ -59,6 +60,32 @@ new Worker<BulkJobData>(
   },
   { connection },
 );
+
+// Notifications: campaign emails + the daily performance summary.
+new Worker<import("@sms/shared").EmailJobData>(
+  QUEUES.email,
+  async (job) => {
+    log(QUEUES.email, job);
+    await mail(job.data.to, job.data.subject, job.data.body);
+  },
+  { connection },
+);
+
+// The daily summary: a repeatable job at 08:00 UTC, deduped by its jobId.
+const summaryQueue = new Queue(QUEUES.maintenance, { connection });
+summaryQueue
+  .add(
+    "daily-summary",
+    {},
+    { repeat: { pattern: "0 8 * * *" }, jobId: "daily-summary" },
+  )
+  .catch(() => {});
+new Worker(QUEUES.maintenance, async () => {
+  const workspaces = await prisma.workspace.findMany({ select: { id: true } });
+  for (const ws of workspaces) {
+    await sendDailySummary(ws.id).catch((e) => console.error("daily summary failed:", e));
+  }
+}, { connection });
 
 // Jobs survive restarts: resume RUNNING + due-SCHEDULED campaigns at boot.
 resumeInterruptedBulkJobs().catch((e) => console.error("resume failed:", e));

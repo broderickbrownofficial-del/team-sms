@@ -44,6 +44,7 @@ model Workspace {
   webhooks          OutgoingWebhook[]
   auditLogs         AuditLog[]
   autoActions       AutoAction[]
+  webhookDeliveries WebhookDelivery[]
   autoActionLog     AutoActionLog[]
   settings          WorkspaceSettings?
   dailyStats        DailyStat[]
@@ -734,9 +735,28 @@ model OutgoingWebhook {
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace  Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
 
   @@index([workspaceId])
+}
+
+/// One delivery attempt of an outgoing webhook (retries create new rows).
+model WebhookDelivery {
+  id           String   @id @default(uuid())
+  workspaceId  String
+  webhookId    String
+  event        String
+  ok           Boolean
+  responseCode Int?
+  error        String?
+  payload      Json
+  createdAt    DateTime @default(now())
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  webhook   OutgoingWebhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId, createdAt])
 }
 
 model AuditLog {
@@ -762,6 +782,7 @@ model InternalMessage {
   id          String   @id @default(uuid())
   workspaceId String
   authorId    String?
+  authorName  String?
   body        String
   media       Json?
   createdAt   DateTime @default(now())
