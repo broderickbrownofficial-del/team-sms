@@ -9,7 +9,6 @@ import { QueueService } from "../channels/queue.service";
 
 /** Auto action rules (SPEC › Auto actions), internal chat, and the public
  *  API-key send-message endpoint (docs/SPEC.md › Settings › API). */
-@UseGuards(SessionGuard)
 @Controller("v1")
 export class AutomationController {
   constructor(
@@ -148,13 +147,19 @@ export class AutomationController {
     };
   }
 
-  // ---------- public API-key send-message (docs/SPEC.md › Settings › API) ----------
+}
 
-  /** POST /api/v1/api/send-message — auth: X-API-Key (hashed lookup). */
-  @Post("api/send-message")
+/** Public endpoint authenticated with X-API-Key (docs/SPEC.md › Settings › API). */
+@Controller("v1/api")
+export class ApiSendController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly queue: QueueService,
+  ) {}
+
+  @Post("send-message")
   @HttpCode(200)
   async apiSendMessage(
-    @Req() req: Request,
     @Headers("x-api-key") apiKeyHeader: string | undefined,
     @Body() body: { to: string; body: string },
   ) {

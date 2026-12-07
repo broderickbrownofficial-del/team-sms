@@ -92,10 +92,8 @@ async function main() {
     decipher.setAuthTag(Buffer.from(tagB64, "base64"));
     return Buffer.concat([decipher.update(Buffer.from(dataB64, "base64")), decipher.final()]).toString("utf8");
   }
-  function decryptRow(row) {
-    return JSON.parse(decryptSecret(row.credentialsEnc));
-  }
-  const credentials = decryptRow(creds.rows[0]);
+  const credRow = creds.rows[0];
+  const credentials = credRow?.credentialsEnc ? JSON.parse(decryptSecret(credRow.credentialsEnc)) : { authToken: "test-token-not-real" };
 
   function twilioSignature(authToken, url, params) {
     const sorted = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join("");
