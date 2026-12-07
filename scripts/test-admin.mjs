@@ -36,7 +36,8 @@ function check(name, ok, detail = "") {
 }
 
 async function call(path, { method = "GET", body, cookie } = {}) {
-  const headers = { "content-type": "application/json", ...(cookie ? { cookie } : { cookie: jarCookieHeader() }), ...(JAR.sms_csrf ? { "x-csrf-token": JAR.sms_csrf } : {}) };
+  const mergedCookie = [cookie, jarCookieHeader()].filter(Boolean).join("; ");
+  const headers = { "content-type": "application/json", cookie: mergedCookie, ...(JAR.sms_csrf ? { "x-csrf-token": JAR.sms_csrf } : {}) };
   const res = await fetch(`${API}${path}`, {
     method,
     headers,
