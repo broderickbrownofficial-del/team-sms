@@ -71,7 +71,7 @@ async function main() {
 
   // ---------- 2. auto actions: block-on-keyword fires + logs ----------
   const rules = await call("/api/v1/auto-actions", { cookie });
-  check("auto action rules listed", (rules.json ?? []).length >= 5, `got ${(rules.json ?? []).length}`);
+  check("auto action rules listed", (rules.json ?? []).length >= 5, `got ${JSON.stringify(rules.json).slice(0, 200)}`);
   const blockRule = (rules.json ?? []).find((r) => r.type === "BLOCK_ON_KEYWORD");
   const updated = await call(`/api/v1/auto-actions/${blockRule.id}`, {
     method: "PATCH", cookie,
