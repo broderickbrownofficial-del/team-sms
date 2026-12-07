@@ -506,3 +506,77 @@ jobs:
           STATUS=$?
           kill -9 $(cat /tmp/worker.pid) 2>/dev/null || true
           exit $STATUS
+
+  admin-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sms
+          POSTGRES_PASSWORD: sms
+          POSTGRES_DB: sms
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sms" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @sms/shared build
+
+      - name: Generate the Prisma client
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+        run: pnpm --filter @sms/api exec prisma generate
+
+      - name: Migrate + seed + create the Owner
+        env:
+          DATABASE_URL: postgresql://sms:sms@localhost:5432/sms
+        run: |
+          pnpm --filter @sms/api exec prisma migrate deploy
+          pnpm --filter @sms/api exec prisma db seed
+          pnpm --filter @sms/api exec tsx src/scripts/create-owner.ts --email owner@example.com --name "Owner" --password password123
+
+      - name: Build the API + worker
+        run: |
+          pnpm --filter @sms/api exec nest build
+          pnpm --filter @sms/worker build
+
+      - name: Start the API + worker
+        env:
+          DATABASE_URL: postgresql://sms:sms@localhost:5432/sms
+          ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          REDIS_URL: redis://localhost:6379
+          NODE_ENV: test
+          API_PORT: "3000"
+        run: |
+          node apps/api/dist/src/main.js &
+          node apps/worker/dist/index.js &
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break || sleep 1; done
+
+      - name: Admin dashboard tests (totals consistency, presence, 403s)
+        env:
+          API_URL: http://localhost:3000
+          DATABASE_URL: postgresql://sms:sms@localhost:5432/sms
+          ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          REDIS_URL: redis://localhost:6379
+          OWNER_PASSWORD: password123
+        run: node scripts/test-admin.mjs

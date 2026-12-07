@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getApiClient } from "@sms/mock";
+
 import { Badge } from "@sms/ui";
 import { Select } from "@sms/ui";
+import { getAdminClient } from "../../../lib/api";
 
 const ACTION_STYLES: Record<string, "neutral" | "blue" | "warning" | "error" | "dark"> = {
   "sign-in": "blue",
@@ -25,14 +26,14 @@ export default function AdminAuditPage() {
   const [action, setAction] = useState("");
 
   const load = useCallback(() => {
-    getApiClient()
+    getAdminClient()
       .listAuditLogAdmin(ws, person || null, action || null)
       .then(setRows)
       .catch((e) => console.error(e));
   }, [ws, person, action]);
 
   useEffect(() => {
-    getApiClient()
+    getAdminClient()
       .listWorkspaces()
       .then(setWorkspaces)
       .catch(() => {});

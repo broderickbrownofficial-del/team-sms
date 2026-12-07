@@ -13,9 +13,10 @@ import {
   ShieldX,
   Users,
 } from "lucide-react";
-import { getApiClient } from "@sms/mock";
+
 import { Avatar, ToastProvider, MotionProvider } from "@sms/ui";
 import { siteBase } from "@/lib/site-base";
+import { getAdminClient } from "../../lib/api";
 
 const TEAM_URL = process.env.NEXT_PUBLIC_TEAM_URL ?? ""; // same origin: the web app rewrites /admin/* here
 
@@ -30,13 +31,13 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<{ displayName: string; email: string; role: string } | null>(null);
   const [checked, setChecked] = useState(false);
   useIsoLayoutEffect(() => {
-    const cached = getApiClient().peekMe();
+    const cached = getAdminClient().peekMe();
     if (cached) setMe(cached);
   }, []);
 
   useEffect(() => {
     // Shares the team app's sign-in session (same origin under /admin).
-    getApiClient()
+    getAdminClient()
       .getMe()
       .then((m) => {
         if (!m) {
@@ -104,7 +105,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           title="Sign out"
           aria-label="Sign out"
           onClick={async () => {
-            await getApiClient().signOut();
+            await getAdminClient().signOut();
             window.location.href = `${TEAM_URL}${siteRoot}/login`;
           }}
           className="flex w-[72px] flex-col items-center gap-0.5 rounded-sidebar py-2 text-text-secondary transition-colors hover:text-white"

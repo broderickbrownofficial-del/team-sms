@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { AdminStats } from "@sms/shared";
-import { getApiClient } from "@sms/mock";
+
 import { Badge } from "@sms/ui";
 import { Select } from "@sms/ui";
+import { getAdminClient } from "../../../lib/api";
 
 export default function NumbersPage() {
   const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string }>>([]);
@@ -12,14 +13,14 @@ export default function NumbersPage() {
   const [rows, setRows] = useState<AdminStats["numbers"]>([]);
 
   useEffect(() => {
-    getApiClient()
+    getAdminClient()
       .listWorkspaces()
       .then(setWorkspaces)
       .catch(() => {});
   }, []);
 
   useEffect(() => {
-    getApiClient()
+    getAdminClient()
       .getAdminOverview(30, ws)
       .then((s) => setRows(s.numbers))
       .catch((e) => console.error(e));

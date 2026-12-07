@@ -119,4 +119,49 @@ async function sendDailySummary(workspaceId: string): Promise<void> {
   }
 }
 
-export { prisma, emit, mail, dispatchOutgoingWebhooks, sendDailySummary };
+/** Refresh the DailyStat pre-aggregation from the Message + BulkJobRecipient
+ *  rows (every 5 min via BullMQ — docs/SPEC.md › Admin dashboard). */
+async function refreshDailyStats(): Promise<void> {
+  const workspaces = await prisma.workspace.findMany({ select: { id: true } });
+  for (const ws of workspaces) {
+    const rows = await prisma.message.groupBy({
+      by: ["status", "createdAt"],
+      where: { workspaceId: ws.id, direction: "OUTBOUND", createdAt: { gte: new Date(Date.now() - 14 * 86_400_000) }, status: { notIn: ["QUEUED"] } },
+      _count: { _all: true },
+    });
+    const perDay = new Map<string, { sent: number; delivered: number; undelivered: number; failed: number }>();
+    for (const r of rows) {
+      const key = r.createdAt.toISOString().slice(0, 10);
+      const row = perDay.get(key) ?? { sent: 0, delivered: 0, undelivered: 0, failed: 0 };
+      row.sent += r._count._all;
+      if (r.status === "DELIVERED") row.delivered += r._count._all;
+      if (r.status === "UNDELIVERED") row.undelivered += r._count._all;
+      if (r.status === "FAILED") row.failed += r._count._all;
+      perDay.set(key, row);
+    }
+    const receipts = await prisma.bulkJobRecipient.groupBy({
+      by: ["status", "sentAt"],
+      where: { workspaceId: ws.id, sentAt: { gte: new Date(Date.now() - 14 * 86_400_000) }, status: { notIn: ["QUEUED"] } },
+      _count: { _all: true },
+    });
+    for (const r of receipts) {
+      if (!r.sentAt) continue;
+      const key = r.sentAt.toISOString().slice(0, 10);
+      const row = perDay.get(key) ?? { sent: 0, delivered: 0, undelivered: 0, failed: 0 };
+      row.sent += r._count._all;
+      if (r.status === "DELIVERED") row.delivered += r._count._all;
+      if (r.status === "UNDELIVERED") row.undelivered += r._count._all;
+      if (r.status === "FAILED") row.failed += r._count._all;
+      perDay.set(key, row);
+    }
+    for (const [date, v] of perDay) {
+      await prisma.dailyStat.upsert({
+        where: { date_workspaceId_channelId: { date: new Date(date), workspaceId: ws.id, channelId: null as never } },
+        update: { sent: v.sent, delivered: v.delivered, undelivered: v.undelivered, failed: v.failed },
+        create: { date: new Date(date), workspaceId: ws.id, sent: v.sent, delivered: v.delivered, undelivered: v.undelivered, failed: v.failed },
+      });
+    }
+  }
+}
+
+export { prisma, emit, mail, dispatchOutgoingWebhooks, sendDailySummary, refreshDailyStats };

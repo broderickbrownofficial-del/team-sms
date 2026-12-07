@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getApiClient } from "@sms/mock";
+
 import { useToast } from "@sms/ui";
+import { getAdminClient } from "../../../lib/api";
 
 interface OptOutRow {
   workspaceId: string;
@@ -15,7 +16,7 @@ export default function OptOutsPage() {
   const [rows, setRows] = useState<OptOutRow[]>([]);
 
   useEffect(() => {
-    getApiClient()
+    getAdminClient()
       .listOptOuts()
       .then(setRows)
       .catch(() => toast("error", "Could not load opt-out counts."));

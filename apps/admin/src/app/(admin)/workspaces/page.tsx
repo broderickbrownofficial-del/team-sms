@@ -11,6 +11,7 @@ import { Input } from "@sms/ui";
 import { Modal } from "@sms/ui";
 import { Select } from "@sms/ui";
 import { useToast } from "@sms/ui";
+import { getAdminClient } from "../../../lib/api";
 
 const PROVIDERS: WorkspaceProvider[] = ["TWILIO", "TELNYX", "SIGNALHOUSE"];
 
@@ -43,15 +44,15 @@ export default function WorkspacesPage() {
 
   const load = useCallback(() => {
     // Counts only — no sending numbers in the admin panel.
-    getApiClient()
+    getAdminClient()
       .listWorkspacesAdmin()
       .then(setWorkspaces)
       .catch(() => {});
-    getApiClient()
+    getAdminClient()
       .listAdminMemberships()
       .then(setMemberships)
       .catch(() => {});
-    getApiClient()
+    getAdminClient()
       .getAdminOverview(30, "all")
       .then((s) => {
         const map: Record<string, number> = {};
@@ -62,7 +63,7 @@ export default function WorkspacesPage() {
   }, []);
 
   useEffect(() => {
-    getApiClient()
+    getAdminClient()
       .getMe()
       .then((m) => setRole(m?.role ?? null))
       .catch(() => setRole(null));
@@ -166,7 +167,7 @@ export default function WorkspacesPage() {
               onClick={async () => {
                 setBusy(true);
                 try {
-                  await getApiClient().createWorkspaceAdmin(newName, newProvider, newNumber);
+                  await getAdminClient().createWorkspaceAdmin(newName, newProvider, newNumber);
                   toast("success", "Workspace created.");
                   setCreating(false);
                   setNewName("");
@@ -219,7 +220,7 @@ export default function WorkspacesPage() {
               disabled={busy}
               onClick={async () => {
                 if (!bulkEdit) return;
-                await run(() => getApiClient().setWorkspaceBulkServiceAdmin(bulkEdit.id, bulkSid), "Bulk service saved.");
+                await run(() => getAdminClient().setWorkspaceBulkServiceAdmin(bulkEdit.id, bulkSid), "Bulk service saved.");
                 setBulkEdit(null);
               }}
             >
@@ -261,7 +262,7 @@ export default function WorkspacesPage() {
               disabled={busy || !addEmail.trim()}
               onClick={async () => {
                 if (!memberEdit) return;
-                await run(() => getApiClient().addMemberToWorkspace(memberEdit.id, addEmail, addRole as "AGENT" | "ADMIN"), "Member added.");
+                await run(() => getAdminClient().addMemberToWorkspace(memberEdit.id, addEmail, addRole as "AGENT" | "ADMIN"), "Member added.");
                 setAddEmail("");
               }}
             >
@@ -304,7 +305,7 @@ export default function WorkspacesPage() {
         onClose={() => setRemoving(null)}
         onConfirm={async () => {
           if (removing) {
-            await run(() => getApiClient().removeMemberFromWorkspace(removing.workspaceId, removing.user.id), "Member removed.");
+            await run(() => getAdminClient().removeMemberFromWorkspace(removing.workspaceId, removing.user.id), "Member removed.");
           }
           setRemoving(null);
         }}
@@ -316,12 +317,12 @@ export default function WorkspacesPage() {
 async function changeRole(userId: string, workspaceId: string, role: "AGENT" | "ADMIN" | "OWNER"): Promise<void> {
   // Small helper: the mock exposes member role changes via add/remove; role
   // changes go through the same membership primitives (remove + add).
-  await getApiClient().removeMemberFromWorkspace(workspaceId, userId);
+  await getAdminClient().removeMemberFromWorkspace(workspaceId, userId);
   const user = await findEmail(userId);
-  await getApiClient().addMemberToWorkspace(workspaceId, user, role as "AGENT" | "ADMIN");
+  await getAdminClient().addMemberToWorkspace(workspaceId, user, role as "AGENT" | "ADMIN");
 }
 
 async function findEmail(userId: string): Promise<string> {
-  const rows = await getApiClient().listAdminMemberships();
+  const rows = await getAdminClient().listAdminMemberships();
   return rows.find((r) => r.user.id === userId)?.user.email ?? "";
 }

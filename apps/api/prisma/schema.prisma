@@ -726,6 +726,13 @@ model ApiKey {
   @@index([workspaceId])
 }
 
+/// Numbers blocked across every workspace (Owner-managed).
+model GlobalBlock {
+  id        String   @id @default(uuid())
+  phone     String   @unique
+  createdAt DateTime @default(now())
+}
+
 model OutgoingWebhook {
   id          String   @id @default(uuid())
   workspaceId String

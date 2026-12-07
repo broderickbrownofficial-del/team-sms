@@ -69,6 +69,14 @@ export class QueueService implements OnModuleDestroy {
     }
   }
 
+  /** Presence + job state live in this redis (the admin reads presence). */
+  get redis(): IORedis {
+    if (this.connection.status !== "ready" && this.connection.status !== "connecting") {
+      this.connection.connect().catch(() => {});
+    }
+    return this.connection;
+  }
+
   /** Publish a workspace event for the Socket.IO gateway (redis pub/sub). */
   async publishWsEvent(workspaceId: string, event: string, data: unknown): Promise<void> {
     try {

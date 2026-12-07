@@ -11,6 +11,7 @@ import { Badge } from "@sms/ui";
 import { Button } from "@sms/ui";
 import { Select } from "@sms/ui";
 import { useToast } from "@sms/ui";
+import { getAdminClient } from "../../../lib/api";
 
 const RANGES = [
   { id: "1", label: "Today" },
@@ -29,14 +30,14 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<AdminStats | null>(null);
 
   const load = useCallback(() => {
-    getApiClient()
+    getAdminClient()
       .getAdminOverview(Number(rangeDays), wsFilter)
       .then(setStats)
       .catch((e) => toast("error", e instanceof ApiError ? e.message : "Could not load stats."));
   }, [rangeDays, wsFilter, toast]);
 
   useEffect(() => {
-    getApiClient()
+    getAdminClient()
       .listWorkspaces()
       .then(setWorkspaces)
       .catch(() => {});

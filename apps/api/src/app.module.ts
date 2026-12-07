@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { AuthModule } from "./auth/auth.module";
+import { AdminModule } from "./admin/admin.module";
 import { AutomationModule } from "./automation/automation.module";
 import { BulkModule } from "./bulk/bulk.module";
 import { ChannelsModule } from "./channels/channels.module";
@@ -23,6 +24,7 @@ import { TeamModule } from "./team/team.module";
     ContactsModule,
     ConversationsModule,
     BulkModule,
+    AdminModule,
     AutomationModule,
     SettingsModule,
     EventsModule,

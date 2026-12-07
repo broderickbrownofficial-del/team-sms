@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { getApiClient } from "@sms/mock";
+import { getAdminClient } from "../lib/api";
+
 
 /**
  * Decide ONCE from the stored session, then navigate exactly one time:
@@ -9,7 +10,7 @@ import { getApiClient } from "@sms/mock";
  */
 export default function AdminIndex() {
   useEffect(() => {
-    const signedIn = getApiClient().peekMe() !== null;
+    const signedIn = getAdminClient().peekMe() !== null;
     const base = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/$/, "");
     if (signedIn) {
       console.debug("[pages] /admin: session found → /admin/dashboard/");

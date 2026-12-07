@@ -10,6 +10,7 @@ import { Input } from "@sms/ui";
 import { Modal } from "@sms/ui";
 import { Select } from "@sms/ui";
 import { useToast } from "@sms/ui";
+import { getAdminClient } from "../../../lib/api";
 
 interface MembershipRow {
   user: { id: string; email: string; displayName: string; status: string };
@@ -33,15 +34,15 @@ export default function TeamAdminPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    getApiClient()
+    getAdminClient()
       .listAdminMemberships()
       .then(setRows)
       .catch(() => {});
-    getApiClient()
+    getAdminClient()
       .listWorkspaces()
       .then(setWorkspaces)
       .catch(() => {});
-    getApiClient()
+    getAdminClient()
       .getMe()
       .then((m) => setMyRole(m?.role ?? null))
       .catch(() => {});
@@ -152,7 +153,7 @@ export default function TeamAdminPage() {
               onClick={async () => {
                 setBusy(true);
                 try {
-                  await getApiClient().inviteAdminUser(inviteEmail, inviteRole as "AGENT" | "ADMIN", inviteWs);
+                  await getAdminClient().inviteAdminUser(inviteEmail, inviteRole as "AGENT" | "ADMIN", inviteWs);
                   toast("success", "Invite sent — they appear in the team list.");
                   setInviteOpen(false);
                   setInviteEmail("");
@@ -217,10 +218,10 @@ export default function TeamAdminPage() {
         onConfirm={() => {
           if (!confirm) return;
           const fn =
-            confirm.kind === "disable" ? () => getApiClient().setAdminUserDisabled(confirm.row.user.id, true)
-            : confirm.kind === "enable" ? () => getApiClient().setAdminUserDisabled(confirm.row.user.id, false)
-            : confirm.kind === "reset" ? () => getApiClient().resetAdminPassword(confirm.row.user.id)
-            : () => getApiClient().signOutAdminEverywhere(confirm.row.user.id);
+            confirm.kind === "disable" ? () => getAdminClient().setAdminUserDisabled(confirm.row.user.id, true)
+            : confirm.kind === "enable" ? () => getAdminClient().setAdminUserDisabled(confirm.row.user.id, false)
+            : confirm.kind === "reset" ? () => getAdminClient().resetAdminPassword(confirm.row.user.id)
+            : () => getAdminClient().signOutAdminEverywhere(confirm.row.user.id);
           run(fn, "Done.").then(() => setConfirm(null));
         }}
       />

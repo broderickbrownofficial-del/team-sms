@@ -6,7 +6,7 @@ import { processWebhookEvent } from "./process-webhook";
 import { processImportJob } from "./process-import";
 import { sendOutboundMessage } from "./send-outbound";
 import { processBulkJobChunk, resumeInterruptedBulkJobs } from "./process-bulk";
-import { mail, prisma, sendDailySummary } from "./platform";
+import { mail, prisma, refreshDailyStats, sendDailySummary } from "./platform";
 
 /**
  * Background worker in its own container, so bulk sends survive restarts and
@@ -80,12 +80,21 @@ summaryQueue
     { repeat: { pattern: "0 8 * * *" }, jobId: "daily-summary" },
   )
   .catch(() => {});
-new Worker(QUEUES.maintenance, async () => {
+new Worker(QUEUES.maintenance, async (job) => {
+  if (job.name === "daily-stats") {
+    await refreshDailyStats().catch((e) => console.error("daily stats refresh failed:", e));
+    return;
+  }
   const workspaces = await prisma.workspace.findMany({ select: { id: true } });
   for (const ws of workspaces) {
     await sendDailySummary(ws.id).catch((e) => console.error("daily summary failed:", e));
   }
 }, { connection });
+
+// Pre-aggregate the admin dashboard numbers every 5 minutes (SPEC › Admin dashboard).
+summaryQueue
+  .add("daily-stats", {}, { repeat: { pattern: "*/5 * * * *" }, jobId: "daily-stats" })
+  .catch(() => {});
 
 // Jobs survive restarts: resume RUNNING + due-SCHEDULED campaigns at boot.
 resumeInterruptedBulkJobs().catch((e) => console.error("resume failed:", e));

@@ -45,7 +45,14 @@ export class EventsGateway {
       if (user.workspaceId) socket.join(`ws:${user.workspaceId}`);
       fileLog(`socket joined ws:${user.workspaceId}`);
       this.logger.log(`socket ${socket.id} joined ws:${user.workspaceId}`);
-      socket.on("disconnect", () => {});
+      // Presence (SPEC › Admin dashboard): online while a socket is live,
+      // away after 5 idle minutes, offline when the last socket closes.
+      this.trackPresence(user.id, 1);
+      const beat = setInterval(() => void this.trackPresence(user.id, 0), 60_000);
+      socket.on("disconnect", () => {
+        clearInterval(beat);
+        this.trackPresence(user.id, -1);
+      });
     });
 
     // Relay worker-published events into the workspace rooms.
@@ -67,6 +74,31 @@ export class EventsGateway {
       }
     });
   }
+
+  private userSockets = new Map<string, number>();
+
+  /** delta = +1 (connected), -1 (disconnected), 0 (heartbeat). */
+  private async trackPresence(userId: string, delta: number): Promise<void> {
+    try {
+      const count = Math.max(0, (this.userSockets.get(userId) ?? 0) + delta);
+      this.userSockets.set(userId, count);
+      const redis = this.presenceRedis();
+      if (count > 0) await redis.set(`presence:${userId}`, String(Date.now()));
+      else await redis.set(`presence:${userId}`, String(Date.now() - 16 * 60_000));
+    } catch {
+      /* presence is best-effort */
+    }
+  }
+
+  private presenceRedis(): IORedis {
+    if (!this.presenceClient) {
+      this.presenceClient = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", { maxRetriesPerRequest: null, lazyConnect: true });
+      this.presenceClient.connect().catch(() => {});
+    }
+    return this.presenceClient;
+  }
+
+  private presenceClient: IORedis | null = null;
 
   clientCount(): number {
     return this.server?.engine.clientsCount ?? 0;

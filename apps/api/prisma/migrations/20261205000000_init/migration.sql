@@ -471,6 +471,15 @@ CREATE TABLE "ApiKey" (
 );
 
 -- CreateTable
+CREATE TABLE "GlobalBlock" (
+    "id" TEXT NOT NULL,
+    "phone" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "GlobalBlock_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "OutgoingWebhook" (
     "id" TEXT NOT NULL,
     "workspaceId" TEXT NOT NULL,
@@ -688,6 +697,9 @@ CREATE UNIQUE INDEX "ApiKey_keyHash_key" ON "ApiKey"("keyHash");
 
 -- CreateIndex
 CREATE INDEX "ApiKey_workspaceId_idx" ON "ApiKey"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "GlobalBlock_phone_key" ON "GlobalBlock"("phone");
 
 -- CreateIndex
 CREATE INDEX "OutgoingWebhook_workspaceId_idx" ON "OutgoingWebhook"("workspaceId");
