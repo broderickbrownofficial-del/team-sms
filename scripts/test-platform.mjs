@@ -77,7 +77,7 @@ async function main() {
     method: "PATCH", cookie,
     body: { enabled: true, config: { keywords: ["blockme"] } },
   });
-  check("rule updated → enabled with keywords", updated.json?.enabled === true, JSON.stringify(updated.json?.config));
+  check("rule updated → enabled with keywords", updated.status === 200 && updated.json?.enabled === true, `got ${updated.status} ${JSON.stringify(updated.json).slice(0, 120)}`);
 
   // fire it: a signed inbound webhook with the keyword (the channel from the seed)
   const channel = (await call("/api/v1/channels", { cookie })).json?.[0];
