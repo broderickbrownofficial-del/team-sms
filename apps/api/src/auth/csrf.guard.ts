@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import type { Request } from "express";
 import { RequestWithUser } from "./session.guard";
 
@@ -24,6 +25,11 @@ export class CsrfGuard implements CanActivate {
     const cookieToken = (req.cookies ?? {})[CSRF_COOKIE];
     const headerToken = (req.headers ?? {})["x-csrf-token"];
     if (!cookieToken || !headerToken || !tokensMatch(String(cookieToken), String(headerToken))) {
+      if (process.env.NODE_ENV === "test") {
+        try {
+          fs.appendFileSync("/tmp/api-errors.log", `CSRF reject: cookie=${JSON.stringify(Object.keys(req.cookies ?? {}))} header=${headerToken ? "present" : "absent"}\n`);
+        } catch { /* ignore */ }
+      }
       throw new ForbiddenException("CSRF token missing or mismatched.");
     }
     return true;
