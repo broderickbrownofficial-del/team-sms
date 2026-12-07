@@ -77,7 +77,7 @@ async function main() {
     method: "PATCH", cookie,
     body: { enabled: true, config: { keywords: ["blockme"] } },
   });
-  check("rule updated → enabled with keywords", updated.status === 200 && updated.json?.enabled === true, `got ${updated.status} ${JSON.stringify(updated.json).slice(0, 120)}`);
+  check("rule updated → enabled with keywords", updated.status === 200 && updated.json?.enabled === true, `got ${updated.status} ${JSON.stringify(updated.json).slice(0, 160)}`);
 
   // fire it: a signed inbound webhook with the keyword (the channel from the seed)
   const channel = (await call("/api/v1/channels", { cookie })).json?.[0];
@@ -108,7 +108,8 @@ async function main() {
     headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": sig },
     body: new URLSearchParams(params).toString(),
   });
-  check("keyword inbound webhook accepted", hook.status === 200, `got ${hook.status}`);
+  const hookBody = await hook.json().catch(() => null);
+  check("keyword inbound webhook accepted", hook.status === 200, `got ${hook.status} ${JSON.stringify(hookBody)}`);
   await new Promise((r) => setTimeout(r, 2500));
   const blockedRow = await db.query(`SELECT blocked FROM "Contact" WHERE phone = $1`, [keywordPhone]);
   check("block-on-keyword blocked the contact", blockedRow.rows[0]?.blocked === true, JSON.stringify(blockedRow.rows[0]));
