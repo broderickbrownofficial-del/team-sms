@@ -62,8 +62,9 @@ async function main() {
   const cookie = owner.sessionCookie;
 
   // ---------- 1. API keys ----------
+  console.log(`[test] JAR keys=${JSON.stringify(Object.keys(JAR))}`);
   const created = await call("/api/v1/keys", { method: "POST", cookie, body: { label: "Test key" } });
-  check("create key → 200 with the full key shown once", created.status === 200 && !!created.json?.key?.startsWith("sk_live_"), `got ${created.status}`);
+  check("create key → 200 with the full key shown once", created.status === 200 && !!created.json?.key?.startsWith("sk_live_"), `got ${created.status} ${JSON.stringify(created.json).slice(0, 140)}`);
   const apiKey = created.json?.key;
 
   const keys = await call("/api/v1/keys", { cookie });
