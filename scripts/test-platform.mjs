@@ -25,7 +25,7 @@ function jarFromResponse(res) {
   const raw = res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get("set-cookie")].filter(Boolean);
   for (const line of raw) {
     const m = /^([^=;]+)=([^;]*)/.exec(line);
-    if (m && ["sms_session", "sms_csrf"].includes(m[1])) JAR[m[1]] = decodeURIComponent(m[2]);
+    if (m && m[1] === "sms_csrf") JAR[m[1]] = decodeURIComponent(m[2]);
   }
 }
 

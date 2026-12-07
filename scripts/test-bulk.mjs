@@ -26,7 +26,7 @@ function jarFromResponse(res) {
   const raw = res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get("set-cookie")].filter(Boolean);
   for (const line of raw) {
     const m = /^([^=;]+)=([^;]*)/.exec(line);
-    if (m && ["sms_session", "sms_csrf"].includes(m[1])) JAR[m[1]] = decodeURIComponent(m[2]);
+    if (m && m[1] === "sms_csrf") JAR[m[1]] = decodeURIComponent(m[2]);
   }
 }
 
@@ -37,7 +37,7 @@ function check(name, ok, detail = "") {
 }
 
 async function call(path, { method = "GET", body, cookie } = {}) {
-  const mergedCookie = [cookie, jarCookieHeader()].filter(Boolean).join("; ");
+  const mergedCookie = [cookie, JAR.sms_csrf ? `sms_csrf=${JAR.sms_csrf}` : ""].filter(Boolean).join("; ");
   const headers = { "content-type": "application/json", cookie: mergedCookie, ...(JAR.sms_csrf ? { "x-csrf-token": JAR.sms_csrf } : {}) };
   const res = await fetch(`${API}${path}`, {
     method,
