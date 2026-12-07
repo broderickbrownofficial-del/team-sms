@@ -97,18 +97,41 @@ export class AdminController {
 
       // The per-day chart: served from the DailyStat pre-aggregation (refreshed
       // every 5 min by a BullMQ job — docs/SPEC.md › Admin dashboard).
-      const stats = await this.prisma.dailyStat.findMany({
+      const statRows = await this.prisma.dailyStat.findMany({
         where: { workspaceId: wsId, date: { gte: new Date(since.toISOString().slice(0, 10)) } },
         orderBy: { date: "asc" },
       });
-      for (const d of stats) {
-        const key = d.date.toISOString().slice(0, 10);
-        const row = perDay.get(key) ?? { sent: 0, delivered: 0, undelivered: 0, failed: 0 };
-        row.sent += d.sent;
-        row.delivered += d.delivered;
-        row.undelivered += d.undelivered;
-        row.failed += d.failed;
-        perDay.set(key, row);
+      if (statRows.length > 0) {
+        for (const d of statRows) {
+          const key = d.date.toISOString().slice(0, 10);
+          const row = perDay.get(key) ?? { sent: 0, delivered: 0, undelivered: 0, failed: 0 };
+          row.sent += d.sent;
+          row.delivered += d.delivered;
+          row.undelivered += d.undelivered;
+          row.failed += d.failed;
+          perDay.set(key, row);
+        }
+      } else {
+        // The 5-min refresher hasn't run yet — fall back to live counting.
+        for (const m of outbound) {
+          const key = m.createdAt.toISOString().slice(0, 10);
+          const row = perDay.get(key) ?? { sent: 0, delivered: 0, undelivered: 0, failed: 0 };
+          row.sent += 1;
+          if (m.status === "DELIVERED") row.delivered += 1;
+          if (m.status === "UNDELIVERED") row.undelivered += 1;
+          if (m.status === "FAILED") row.failed += 1;
+          perDay.set(key, row);
+        }
+        for (const r of receipts) {
+          if (!r.sentAt) continue;
+          const key = r.sentAt.toISOString().slice(0, 10);
+          const row = perDay.get(key) ?? { sent: 0, delivered: 0, undelivered: 0, failed: 0 };
+          row.sent += 1;
+          if (r.status === "DELIVERED") row.delivered += 1;
+          if (r.status === "UNDELIVERED") row.undelivered += 1;
+          if (r.status === "FAILED") row.failed += 1;
+          perDay.set(key, row);
+        }
       }
     }
 
