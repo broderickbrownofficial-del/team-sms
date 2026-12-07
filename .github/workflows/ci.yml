@@ -347,6 +347,8 @@ jobs:
           node scripts/test-platform.mjs || true
           echo "=== API errors ==="
           cat /tmp/api-errors.log 2>/dev/null || echo "none"
+          echo "=== gateway ==="
+          cat /tmp/gateway.log 2>/dev/null || true
 
   conversation-tests:
     runs-on: ubuntu-latest
