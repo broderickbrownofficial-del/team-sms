@@ -36,7 +36,8 @@ function check(name, ok, detail = "") {
 }
 
 async function call(path, { method = "GET", body, cookie, headers: extraHeaders } = {}) {
-  const headers = { "content-type": "application/json", ...(cookie ? { cookie } : { cookie: jarCookieHeader() }), ...(JAR.sms_csrf ? { "x-csrf-token": JAR.sms_csrf } : {}), ...(extraHeaders ?? {}) };
+  const mergedCookie = [cookie, JAR.sms_csrf ? `sms_csrf=${JAR.sms_csrf}` : ""].filter(Boolean).join("; ");
+  const headers = { "content-type": "application/json", cookie: mergedCookie, ...(JAR.sms_csrf ? { "x-csrf-token": JAR.sms_csrf } : {}), ...(extraHeaders ?? {}) };
   const res = await fetch(`${API}${path}`, {
     method,
     headers,
