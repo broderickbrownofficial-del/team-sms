@@ -98,6 +98,8 @@ summaryQueue
 
 // Jobs survive restarts: resume RUNNING + due-SCHEDULED campaigns at boot.
 resumeInterruptedBulkJobs().catch((e) => console.error("resume failed:", e));
+// The first paint of the admin chart, before the 5-min repeatable kicks in.
+refreshDailyStats().catch((e) => console.error("boot stats refresh failed:", e));
 
 // Continuations (chunk re-enqueues + window waits) ride a tiny relay channel
 // on its OWN connection — a subscribed connection can't run BullMQ's blocking commands.

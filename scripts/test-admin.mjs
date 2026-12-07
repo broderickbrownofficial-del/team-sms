@@ -76,6 +76,7 @@ async function main() {
     overview = (await call("/api/v1/admin/overview?days=30", { cookie })).json;
     if ((overview?.perDay ?? []).length > 0) break;
   }
+  console.log(`[test] overview.totals=${JSON.stringify(overview?.totals)}`);
 
   // 2. totals = sum(numbers.sent) = sum(team.sent)
   const sumNumbers = overview.numbers.reduce((n, r) => n + r.sent, 0);

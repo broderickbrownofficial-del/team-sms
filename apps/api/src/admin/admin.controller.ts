@@ -55,7 +55,8 @@ export class AdminController {
       if (!ws) continue;
       const [outbound, receipts, optOuts] = await Promise.all([
         this.prisma.message.findMany({
-          where: { workspaceId: wsId, direction: "OUTBOUND", createdAt: { gte: since }, status: { notIn: ["QUEUED", "SCHEDULED"] } },
+          // 1:1 sends only — bulk sends are counted from their receipt rows.
+          where: { workspaceId: wsId, direction: "OUTBOUND", bulkJobId: null, createdAt: { gte: since }, status: { notIn: ["QUEUED", "SCHEDULED"] } },
           select: { status: true, createdAt: true },
         }),
         this.prisma.bulkJobRecipient.findMany({
@@ -120,7 +121,8 @@ export class AdminController {
     });
     for (const m of members) {
       const mine = await this.prisma.message.findMany({
-        where: { workspaceId: m.workspaceId ?? undefined, senderUserId: m.id, direction: "OUTBOUND", createdAt: { gte: since }, status: { notIn: ["QUEUED", "SCHEDULED"] } },
+        // 1:1 sends only — bulk sends are counted from their receipt rows.
+        where: { workspaceId: m.workspaceId ?? undefined, senderUserId: m.id, direction: "OUTBOUND", bulkJobId: null, createdAt: { gte: since }, status: { notIn: ["QUEUED", "SCHEDULED"] } },
         select: { status: true, createdAt: true, direction: true },
       });
       const bulkMine = await this.prisma.bulkJobRecipient.findMany({
