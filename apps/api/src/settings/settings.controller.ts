@@ -100,6 +100,7 @@ export class SettingsController {
   }
 
   @Post("keys")
+  @HttpCode(200)
   async createApiKey(@Req() req: RequestWithUser, @Body() body: { label?: string }) {
     this.manager(req);
     // sk_live_… — only the SHA-256 hash is stored; the full key is returned ONCE.
@@ -148,6 +149,7 @@ export class SettingsController {
   }
 
   @Post("webhooks")
+  @HttpCode(200)
   async createWebhook(@Req() req: RequestWithUser, @Body() body: { url: string; events: string[] }) {
     this.manager(req);
     if (!/^https:\/\//.test(body.url?.trim() ?? "")) throw new ForbiddenException("Enter a valid https:// URL.");

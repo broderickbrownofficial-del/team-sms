@@ -21,7 +21,7 @@ export class AutomationController {
     return req.user.workspaceId;
   }
 
-  private ensureRules(workspaceId: string) {
+  private async ensureRules(workspaceId: string): Promise<void> {
     // The defaults mirror the mock (docs/SPEC.md › Auto actions).
     const defaults = [
       { type: "AFTER_HOURS_REPLY", enabled: false },
@@ -46,7 +46,7 @@ export class AutomationController {
   @Get("auto-actions")
   async listAutoActions(@Req() req: RequestWithUser) {
     const ws = this.ws(req);
-    this.ensureRules(ws);
+    await this.ensureRules(ws);
     const rows = await this.prisma.autoAction.findMany({ where: { workspaceId: ws } });
     return rows.map((r) => ({
       id: r.id, workspaceId: r.workspaceId, type: r.type, label: this.labelFor(r.type),
@@ -61,7 +61,7 @@ export class AutomationController {
     @Body() body: { enabled?: boolean; config?: Record<string, unknown> },
   ) {
     const ws = this.ws(req);
-    this.ensureRules(ws);
+    await this.ensureRules(ws);
     const rule = await this.prisma.autoAction.findUnique({
       where: { workspaceId_type: { workspaceId: ws, type: type as never } },
     });
@@ -86,7 +86,7 @@ export class AutomationController {
   @Get("auto-actions/log")
   async listAutoActionLog(@Req() req: RequestWithUser) {
     const ws = this.ws(req);
-    this.ensureRules(ws);
+    await this.ensureRules(ws);
     const rows = await this.prisma.autoActionLog.findMany({
       where: { workspaceId: ws },
       orderBy: { at: "desc" },
@@ -125,6 +125,7 @@ export class AutomationController {
   }
 
   @Post("chat")
+  @HttpCode(200)
   async sendInternalChat(@Req() req: RequestWithUser, @Body() body: { body: string }) {
     const ws = this.ws(req);
     if (!body.body?.trim()) throw new BadRequestException("Write a message.");
@@ -150,6 +151,7 @@ export class AutomationController {
 
   /** POST /api/v1/api/send-message — auth: X-API-Key (hashed lookup). */
   @Post("api/send-message")
+  @HttpCode(200)
   async apiSendMessage(
     @Req() req: Request,
     @Headers("x-api-key") apiKeyHeader: string | undefined,
