@@ -185,9 +185,11 @@ export class ApiSendController {
       where: { workspaceId, contactId: contact.id, status: "INBOX" },
     });
     if (!conv) {
-      const channel = await this.prisma.channel.findFirst({ where: { workspaceId } });
+      const channel = await this.prisma.channel.findFirst({ where: { workspaceId, number: { not: null } } })
+        ?? (await this.prisma.channel.findFirst({ where: { workspaceId } }));
+      if (!channel) throw new BadRequestException("No channel connected yet — connect a number in the Channels screen.");
       conv = await this.prisma.conversation.create({
-        data: { workspaceId, contactId: contact.id, channelId: channel?.id ?? "api" },
+        data: { workspaceId, contactId: contact.id, channelId: channel.id },
       });
     }
     const message = await this.prisma.message.create({

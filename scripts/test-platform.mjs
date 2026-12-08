@@ -63,6 +63,14 @@ async function main() {
   const cookie = owner.sessionCookie;
 
   // ---------- 1. API keys ----------
+  const crypto0 = await import("node:crypto");
+  const KEY0 = process.env.ENCRYPTION_KEY;
+  function encryptSecret(plaintext) {
+    const iv = crypto0.randomBytes(12);
+    const cipher = crypto0.createCipheriv("aes-256-gcm", Buffer.from(KEY0, "hex"), iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+    return `v1:${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${encrypted.toString("base64")}`;
+  }
   console.log(`[test] JAR keys=${JSON.stringify(Object.keys(JAR))}`);
   const created = await call("/api/v1/keys", { method: "POST", cookie, body: { label: "Test key" } });
   check("create key → 200 with the full key shown once", created.status === 200 && !!created.json?.key?.startsWith("sk_live_"), `got ${created.status} ${JSON.stringify(created.json).slice(0, 140)}`);
@@ -71,6 +79,18 @@ async function main() {
   const keys = await call("/api/v1/keys", { cookie });
   const listed = (keys.json ?? []).find((k) => k.id === created.json?.info?.id);
   check("list shows the prefix only (never the full key)", !!listed && !JSON.stringify(keys.json).includes(apiKey), JSON.stringify(keys.json).slice(0, 120));
+
+  // a FAKE channel so the send has a channel to go through
+  const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
+  const db0 = new PgClient({ connectionString: process.env.DATABASE_URL });
+  await db0.connect();
+  await db0.query(
+    `INSERT INTO "Channel" (id, "workspaceId", type, name, number, "credentialsEnc", config, "updatedAt")
+     VALUES ('ch-platform-fake', 'ws-hq', 'FAKE', 'Platform fake', '+15550100400', $1, '{}', now())
+     ON CONFLICT (id) DO UPDATE SET number = '+15550100400', "credentialsEnc" = $1`,
+    [encryptSecret("{}")],
+  );
+  await db0.end();
 
   // the API-key send-message endpoint works
   const send = await call("/api/v1/api/send-message", {
@@ -87,6 +107,7 @@ async function main() {
   check("bad API key → 401", badSend.status === 401, `got ${badSend.status}`);
 
   // ---------- 2. auto actions: block-on-keyword fires + logs ----------
+  // (encryptSecret is defined above)
   const rules = await call("/api/v1/auto-actions", { cookie });
   check("auto action rules listed", (rules.json ?? []).length >= 5, `got ${JSON.stringify(rules.json).slice(0, 200)}`);
   const blockRule = (rules.json ?? []).find((r) => r.type === "BLOCK_ON_KEYWORD");
@@ -101,13 +122,6 @@ async function main() {
   const crypto = await import("node:crypto");
   const db = new PgClient({ connectionString: process.env.DATABASE_URL });
   await db.connect();
-  const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
-  function encryptSecret(plaintext) {
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv("aes-256-gcm", Buffer.from(ENCRYPTION_KEY, "hex"), iv);
-    const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-    return `v1:${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${encrypted.toString("base64")}`;
-  }
   const TOKEN = "AUTESTTOKEN" + "1234567890abcdef";
   const CHANNEL_ID = "ch-platform-twilio-" + crypto.randomUUID().slice(0, 8);
   await db.query(
