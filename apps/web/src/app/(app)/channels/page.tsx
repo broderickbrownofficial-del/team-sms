@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight, Plus, ShieldX } from "lucide-react";
 import type { Channel } from "@sms/shared";
 import { ApiError, getClient, siteBase as sb } from "@/lib/api/client";
-import { useRouteId, writeRouteId } from "@/lib/route";
+import { PAGES_MODE, useRouteId, writeRouteId } from "@/lib/route";
 import { ChannelDetail } from "./[id]/detail";
 import { Button } from "@sms/ui";
 import { EmptyState } from "@sms/ui";
@@ -15,6 +15,15 @@ const TYPE_LABELS: Record<Channel["type"], string> = {
   SMS_SIGNALHOUSE: "SMS (with SignalHouse)",
   SMS_TWILIO_MESSAGING_SERVICE: "SMS with Twilio Messaging Service",
 };
+
+function openConnect(pagePath: string): void {
+  // The connect flow lives on its own page: the catalog, then the form.
+  if (PAGES_MODE) {
+    window.location.assign(`${pagePath}/connect/`);
+  } else {
+    window.location.assign(`${pagePath}/connect`);
+  }
+}
 
 export default function ChannelsPage() {
   const [channels, setChannels] = useState<Channel[] | null>(null);
@@ -58,7 +67,7 @@ export default function ChannelsPage() {
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between">
         <h1 className="text-[17px] font-semibold">Channels</h1>
-        <Button variant="primary" size="sm" onClick={() => setDetailId("__connect__")}>
+        <Button variant="primary" size="sm" onClick={() => openConnect(`${sb()}/channels`)}>
           <Plus size={13} /> Connect a new channel
         </Button>
       </header>
@@ -72,7 +81,7 @@ export default function ChannelsPage() {
             title="No channels yet"
             description="Connect your number to start receiving and sending messages in this workspace."
             action={
-              <Button variant="primary" onClick={() => setDetailId("__connect__")}>
+              <Button variant="primary" onClick={() => openConnect(`${sb()}/channels`)}>
                 Connect a new channel
               </Button>
             }
@@ -102,12 +111,4 @@ export default function ChannelsPage() {
       )}
     </div>
   );
-}
-
-function ChannelConnectGate() {
-  useEffect(() => {
-    const base = sb();
-    window.location.assign(`${base}/channels/connect/`);
-  }, []);
-  return <p className="p-6 text-[13px] text-text-muted">Opening the channel catalog…</p>;
 }

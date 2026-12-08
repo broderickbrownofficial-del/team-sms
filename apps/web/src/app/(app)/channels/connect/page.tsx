@@ -25,27 +25,14 @@ export default function ConnectChannelPage() {
       router.push("/channels/coming-soon");
       return;
     }
-    try {
-      // Pre-check: one number per workspace / one bulk service.
-      const channels = await getApiClient().listChannels();
-      if (entry.connectType === "SMS_TWILIO_MESSAGING_SERVICE") {
-        if (channels.some((c) => c.kind === "BULK_SERVICE")) {
-          toast("error", "This workspace already has a bulk Messaging Service channel.");
-          return;
-        }
-      } else if (channels.some((c) => c.kind === "NUMBER")) {
-        toast("error", "One number per workspace — this workspace already has a number channel.");
-        return;
-      }
-      if (process.env.NEXT_PUBLIC_PREVIEW_PAGES === "1") {
-        // Pages mode: the type travels in the query string (real prerendered page).
-        window.location.assign(`../connect/?type=${entry.connectType.toLowerCase().replace(/_/g, "-")}`);
-        return;
-      }
-      router.push(`/channels/connect/${entry.connectType.toLowerCase().replace(/_/g, "-")}`);
-    } catch (e) {
-      toast("error", e instanceof ApiError ? e.message : "Could not open the form.");
+    // The form always opens (it shows which credentials are needed); the
+    // one-number / one-bulk-service rule is enforced on submit with a clear error.
+    if (process.env.NEXT_PUBLIC_PREVIEW_PAGES === "1") {
+      // Pages mode: the type travels in the query string (real prerendered page).
+      window.location.assign(`../connect/?type=${entry.connectType.toLowerCase().replace(/_/g, "-")}`);
+      return;
     }
+    router.push(`/channels/connect/${entry.connectType.toLowerCase().replace(/_/g, "-")}`);
   }
 
   return (

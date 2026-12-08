@@ -7,10 +7,11 @@ export function generateStaticParams() {
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Check, Copy, RefreshCw, Trash2 } from "lucide-react";
+import { Check, Copy, RefreshCw, ShieldX, Trash2 } from "lucide-react";
 import type { Channel } from "@sms/shared";
 import { ApiError, getClient } from "@/lib/api/client";
 import { Badge } from "@sms/ui";
+import { EmptyState } from "@sms/ui";
 import { Button } from "@sms/ui";
 import { ConfirmDialog } from "@sms/ui";
 import { Input } from "@sms/ui";
@@ -64,7 +65,7 @@ export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: ()
         setForwardNumber(c.forwardingNumber ?? "");
         setSenderId(c.alphanumericSender ?? "");
       })
-      .catch((e) => setDenied(e instanceof ApiError && e.status === 403));
+      .catch((e) => setDenied(e instanceof ApiError && (e.status === 403 || e.status === 404)));
   }
 
   useEffect(load, [id]);
@@ -89,6 +90,14 @@ export function ChannelDetail({ id: idProp, onBack }: { id?: string; onBack?: ()
     );
   }
 
+  if (!channel && denied) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <button type="button" onClick={onBack} className="text-[13px] text-blue-strong hover:underline">← Channels</button>
+        <EmptyState icon={ShieldX} title="Channel not found" description="This channel may have been deleted." />
+      </div>
+    );
+  }
   if (!channel) return <p className="text-[13px] text-text-muted">Loading…</p>;
 
   const isBulk = channel.kind === "BULK_SERVICE";
