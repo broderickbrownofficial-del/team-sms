@@ -7,7 +7,7 @@ export function generateStaticParams() {
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ApiError, getApiClient } from "@/lib/api/client";
+import { ApiError, getClient } from "@/lib/api/client";
 import { catalogEntry } from "@/lib/channel-catalog";
 import { Button } from "@sms/ui";
 import { Input } from "@sms/ui";
@@ -36,17 +36,28 @@ export default function ChannelConnectForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (type !== "sms-twilio-messaging-service") {
-      getApiClient()
-        .listAvailableNumbers()
-        .then((ns) => {
-          setAvailable(ns);
-          setNumber(ns[0] ?? "");
-        })
-        .catch(() => {});
+  const needsCreds = type !== "sms-twilio-messaging-service";
+
+  async function fetchNumbers() {
+    setBusy(true);
+    setError("");
+    try {
+      const client = getClient("channels");
+      const ns = await client.listAvailableNumbers({
+        type: type.toUpperCase().replace(/-/g, "_") as "SMS_TWILIO",
+        accountSid: type === "sms-twilio" ? sid : undefined,
+        authToken: token,
+        apiKey: type === "sms-telnyx" || type === "sms-signalhouse" ? sid : undefined,
+      });
+      setAvailable(ns);
+      if (ns[0]) setNumber(ns[0]);
+      if (ns.length === 0) setError("No messaging numbers found on that account.");
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not list the numbers — check the credentials.");
+    } finally {
+      setBusy(false);
     }
-  }, [type]);
+  }
 
   const sidPlaceholder = type === "sms-twilio-messaging-service" ? "MGxxxxxxxx" : "ACxxxxxxxx";
   const sidLabel =
@@ -60,7 +71,7 @@ export default function ChannelConnectForm() {
     setBusy(true);
     setError("");
     try {
-      await getApiClient().connectChannel({
+      await getClient("channels").connectChannel({
         type: type.toUpperCase().replace(/-/g, "_") as "SMS_TWILIO",
         accountSid: type === "sms-twilio" ? sid : undefined,
         messagingServiceSid: type === "sms-twilio-messaging-service" ? sid : undefined,
@@ -89,7 +100,7 @@ export default function ChannelConnectForm() {
   return (
     <div className="mx-auto max-w-xl">
       <header className="mb-4 flex items-center gap-3">
-        <Link href="/channels/connect" className="text-[13px] text-blue-strong hover:underline">← Connect a new channel</Link>
+        <Link href="/channels" className="text-[13px] text-blue-strong hover:underline">← Connect a new channel</Link>
       </header>
       <section className="rounded-bubble border border-border-1 bg-panel p-5">
         <h1 className="mb-1 text-[17px] font-semibold">{TITLES[type] ?? "Connect channel"}</h1>
@@ -106,23 +117,32 @@ export default function ChannelConnectForm() {
             {type === "sms-telnyx" || type === "sms-signalhouse" ? "API secret" : "Auth token"}
             <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
           </label>
-          {type !== "sms-twilio-messaging-service" ? (
-            <label className="flex flex-col gap-1 text-[13px] text-text-secondary">
-              Pick the number to use
-              <Select value={number} onChange={(e) => setNumber(e.target.value)} className="font-mono text-[13px]">
-                {available.map((n) => (
-                  <option key={n} value={n}>{n}</option>
-                ))}
-              </Select>
-            </label>
+          {needsCreds ? (
+            <div className="flex flex-col gap-1 text-[13px] text-text-secondary">
+              <Button variant="secondary" size="sm" className="self-start" disabled={busy || token.length < 8 || sid.length < 8} onClick={fetchNumbers}>
+                {available.length > 0 ? "Refresh my numbers" : "Fetch my numbers"}
+              </Button>
+              {available.length > 0 ? (
+                <label className="flex flex-col gap-1">
+                  Pick the number to use
+                  <Select value={number} onChange={(e) => setNumber(e.target.value)} className="font-mono text-[13px]">
+                    {available.map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </Select>
+                </label>
+              ) : (
+                <span className="text-[12px] text-text-muted">Enter the credentials above, then fetch the numbers on the account.</span>
+              )}
+            </div>
           ) : null}
           <label className="flex flex-col gap-1 text-[13px] text-text-secondary">
             Channel label (optional)
             <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder='e.g. "SMS (with Twilio)"' />
           </label>
           <p className="text-[12px] text-text-muted">
-            Mock validation only — credentials are checked for shape (AC… / MG… placeholders) and stored encrypted in
-            Part 2. Inbound and status webhook URLs are set on the provider automatically.
+            The credentials are validated against the provider, stored encrypted (AES-256-GCM), and the inbound +
+            status webhook URLs are set on the provider automatically.
           </p>
           {error ? <p className="text-[12px] text-error">{error}</p> : null}
           <div className="flex gap-2">

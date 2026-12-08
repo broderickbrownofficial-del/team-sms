@@ -1,5 +1,4 @@
-import { PrismaClient, ChannelType } from "@prisma/client";
-import { type ChannelProviderType } from "@sms/shared";
+import { PrismaClient } from "@prisma/client";
 // The SAME fake data the frontend mocks serve (docs/SPEC.md › F8h): one
 // workspace, the team logins, the connected number channel — no demo contacts,
 // conversations or campaigns. Everything else is created in the app.
@@ -8,19 +7,6 @@ import { seed } from "@sms/mock";
 const prisma = new PrismaClient();
 
 /** The shared provider types map 1:1 onto the Prisma ChannelType enum. */
-function providerTypeToChannelType(type: ChannelProviderType): ChannelType {
-  switch (type) {
-    case "SMS_TWILIO":
-      return ChannelType.SMS_TWILIO;
-    case "SMS_TELNYX":
-      return ChannelType.SMS_TELNYX;
-    case "SMS_SIGNALHOUSE":
-      return ChannelType.SMS_SIGNALHOUSE;
-    case "SMS_TWILIO_MESSAGING_SERVICE":
-      return ChannelType.SMS_TWILIO_MESSAGING_SERVICE;
-  }
-}
-
 async function main() {
   // Workspaces (one sending number + optional bulk Messaging Service each).
   for (const ws of seed.workspaces) {
@@ -77,31 +63,10 @@ async function main() {
     }
   }
 
-  // Partitions: channels + default auto actions per workspace. The content
-  // tables (contacts, conversations, messages, campaigns, …) start EMPTY —
-  // the team creates their data in the app.
+  // Partitions: default auto actions per workspace. The content tables
+  // (contacts, conversations, messages, campaigns, channels, …) start EMPTY —
+  // the Owner connects their own number in the Channels screen.
   for (const part of seed.partitions) {
-    for (const ch of part.channels) {
-      await prisma.channel.upsert({
-        where: { id: ch.id },
-        update: {
-          name: ch.label,
-          number: ch.number,
-          messagingServiceSid: ch.messagingServiceSid,
-          registrationStatus: "UNKNOWN",
-        },
-        create: {
-          id: ch.id,
-          workspaceId: part.workspace.id,
-          type: providerTypeToChannelType(ch.type),
-          name: ch.label,
-          number: ch.number,
-          messagingServiceSid: ch.messagingServiceSid,
-          registrationStatus: "UNKNOWN",
-          createdAt: new Date(ch.createdAt),
-        },
-      });
-    }
 
     for (const rule of part.autoActions) {
       await prisma.autoAction.upsert({
@@ -124,8 +89,7 @@ async function main() {
   }
 
   console.log(
-    `Seeded ${seed.workspaces.length} workspace(s), ${seed.users.length} logins, ` +
-      `${seed.partitions.reduce((n, p) => n + p.channels.length, 0)} channel(s). Content tables start empty.`,
+    `Seeded ${seed.workspaces.length} workspace(s), ${seed.users.length} logins. Channels, contacts and conversations start empty — connect your number in the Channels screen.`,
   );
 }
 

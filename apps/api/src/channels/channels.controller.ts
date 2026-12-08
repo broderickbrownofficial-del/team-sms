@@ -18,9 +18,19 @@ export class ChannelsController {
     return this.channels.list(req.user);
   }
 
-  @Get("available-numbers")
-  async availableNumbers(@Req() req: RequestWithUser, @Query("type") type: ChannelProviderType) {
-    return this.channels.listAvailableNumbers(req.user, type ?? "SMS_TWILIO");
+  /** List the account's numbers using the credentials pasted in the form
+   *  (the FIRST connect has nothing saved yet). */
+  @Post("available-numbers")
+  @HttpCode(200)
+  async availableNumbers(
+    @Req() req: RequestWithUser,
+    @Body() body: { type: ChannelProviderType; accountSid?: string; authToken?: string; apiKey?: string },
+  ) {
+    return this.channels.listAvailableNumbersWith(req.user, body.type ?? "SMS_TWILIO", {
+      accountSid: body.accountSid,
+      authToken: body.authToken,
+      apiKey: body.apiKey,
+    });
   }
 
   @Get(":id")

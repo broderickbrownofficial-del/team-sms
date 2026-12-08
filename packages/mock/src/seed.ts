@@ -76,9 +76,10 @@ export const WS_DEFS = [
   {
     id: "ws-hq",
     name: "Textla HQ",
-    number: "+18776914284",
+    // No demo number: the Owner connects their OWN number in the Channels screen.
+    number: "",
     provider: "TWILIO" as WorkspaceProvider,
-    registrationStatus: "VERIFIED" as RegistrationStatus,
+    registrationStatus: "UNKNOWN" as RegistrationStatus,
     bulkService: null,
   },
 ];
@@ -123,26 +124,8 @@ function buildPartition(
     status: "ACTIVE",
   };
 
-  const type: ChannelProviderType = def.provider === "TWILIO" ? "SMS_TWILIO" : def.provider === "TELNYX" ? "SMS_TELNYX" : "SMS_SIGNALHOUSE";
-  const keyPrefix = type === "SMS_TWILIO" ? "twlo" : type === "SMS_TELNYX" ? "tlnx" : "sgh";
-  const channels: Channel[] = [
-    {
-      id: "ch-w1-1",
-      workspaceId: def.id,
-      kind: "NUMBER",
-      type,
-      label: `SMS (${def.provider === "TWILIO" ? "Twilio" : def.provider === "TELNYX" ? "Telnyx" : "SignalHouse"})`,
-      number: def.number,
-      messagingServiceSid: null,
-      channelKey: `${keyPrefix}_${def.number.replace("+", "")}`,
-      accountSid: type === "SMS_TELNYX" ? null : "ACxxxxxxxx",
-      authToken: "5be3xxxx4bff",
-      senders: [],
-      forwardingNumber: null,
-      alphanumericSender: null,
-      createdAt: new Date(Date.now() - 60 * 86_400_000).toISOString(),
-    },
-  ];
+  // No demo channels — the Owner connects their number in the Channels screen.
+  const channels: Channel[] = [];
 
   const autoActions: AutoActionRule[] = [
     {

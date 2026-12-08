@@ -140,7 +140,7 @@ export class MockApiClient implements ApiClient {
     return structuredClone(channel);
   }
 
-  async listAvailableNumbers() {
+  async listAvailableNumbers(_input?: { type?: ChannelProviderType; accountSid?: string; authToken?: string; apiKey?: string }) {
     await this.tick();
     const used = new Set(seed.partitions.flatMap((p) => p.channels.map((c) => c.number ?? "")));
     return ["+18776914284", "+18556204567", "+18443219090", "+18005550177", "+18005550188"].filter((n) => !used.has(n));

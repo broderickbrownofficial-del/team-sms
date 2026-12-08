@@ -158,8 +158,11 @@ export function ComposeView() {
               </button>
             </header>
             <div className="border-b border-border-1 bg-cloud-grey/60 px-4 py-2 text-[12px] text-text-secondary">
-              From: <span className="font-mono text-charcoal">{workspace?.number ?? "—"}</span>
+              From: <span className="font-mono text-charcoal">{workspace?.number || "no number connected yet"}</span>
               <span className="text-text-muted"> · {workspace?.name}</span>
+              {!workspace?.number ? (
+                <a href="/channels" className="float-right text-blue-strong hover:underline">Connect a number first →</a>
+              ) : null}
             </div>
             <div className="flex flex-col gap-3 p-4">
               {/* Recipient */}

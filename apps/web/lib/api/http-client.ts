@@ -86,6 +86,48 @@ export class HttpApiClient {
     await request("/api/v1/invites/accept", { method: "POST", body: JSON.stringify({ token, password }) });
   }
 
+  // ---------- channels (Settings › Channels) ----------
+
+  async listChannels(): Promise<Channel[]> {
+    return request("/api/v1/channels");
+  }
+
+  async getChannel(id: string): Promise<Channel> {
+    return request(`/api/v1/channels/${encodeURIComponent(id)}`);
+  }
+
+  async listAvailableNumbers(input?: { type?: string; accountSid?: string; authToken?: string; apiKey?: string }): Promise<string[]> {
+    return request("/api/v1/channels/available-numbers", {
+      method: "POST",
+      body: JSON.stringify({ type: input?.type ?? "SMS_TWILIO", accountSid: input?.accountSid, authToken: input?.authToken, apiKey: input?.apiKey }),
+    });
+  }
+
+  async connectChannel(input: { type: ChannelProviderType; label?: string; accountSid?: string; authToken?: string; apiKey?: string; publicKey?: string; number?: string; messagingServiceSid?: string }): Promise<Channel> {
+    return request("/api/v1/channels", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  async updateChannelDetails(id: string, patch: { label?: string; number?: string }): Promise<Channel> {
+    return request(`/api/v1/channels/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) });
+  }
+
+  async updateChannelAuth(id: string, patch: { accountSid?: string; authToken?: string; apiKey?: string }): Promise<Channel> {
+    return request(`/api/v1/channels/${encodeURIComponent(id)}/auth`, { method: "PATCH", body: JSON.stringify(patch) });
+  }
+
+  async setCallForwarding(id: string, number: string | null): Promise<void> {
+    await request(`/api/v1/channels/${encodeURIComponent(id)}/call-forwarding`, { method: "PUT", body: JSON.stringify({ number }) });
+  }
+
+  async setAlphanumericSender(id: string, sender: string | null): Promise<void> {
+    await request(`/api/v1/channels/${encodeURIComponent(id)}/alphanumeric-sender`, { method: "PUT", body: JSON.stringify({ sender }) });
+  }
+
+  async deleteChannel(id: string, confirmNumber?: string): Promise<void> {
+    const qs = confirmNumber ? `?confirmNumber=${encodeURIComponent(confirmNumber)}` : "";
+    await request(`/api/v1/channels/${encodeURIComponent(id)}${qs}`, { method: "DELETE" });
+  }
+
   // ---------- team (Settings › Team) ----------
 
   async listTeam(): Promise<Membership[]> {

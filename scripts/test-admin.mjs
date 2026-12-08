@@ -68,6 +68,24 @@ async function main() {
   check("agent blocked from the admin overview → 403", denied.status === 403, `got ${denied.status}`);
 
   const cookie = owner.sessionCookie;
+  // a FAKE channel so compose/campaign sends stay in-process
+  const crypto2 = await import("node:crypto");
+  const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
+  function encryptSecret(plaintext) {
+    const iv = crypto2.randomBytes(12);
+    const cipher = crypto2.createCipheriv("aes-256-gcm", Buffer.from(ENCRYPTION_KEY, "hex"), iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+    return `v1:${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${encrypted.toString("base64")}`;
+  }
+  const dbSetup = new PgClient({ connectionString: process.env.DATABASE_URL });
+  await dbSetup.connect();
+  await dbSetup.query(
+    `INSERT INTO "Channel" (id, "workspaceId", type, name, number, "credentialsEnc", config, "updatedAt")
+     VALUES ('ch-admin-fake', 'ws-hq', 'FAKE', 'Admin fake', '+15550100500', $1, '{}', now())
+     ON CONFLICT (id) DO UPDATE SET number = '+15550100500', "credentialsEnc" = $1`,
+    [encryptSecret("{}")],
+  );
+  await dbSetup.end();
   // seed data through the API: a compose + a campaign so the rows exist
   const send1 = await call("/api/v1/compose", { method: "POST", cookie, body: { to: "+12016600700", name: "Admin One", body: "admin overview seed 1" } });
   const send2 = await call("/api/v1/compose", { method: "POST", cookie, body: { to: "+12016600701", name: "Admin Two", body: "admin overview seed 2" } });

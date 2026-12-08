@@ -205,7 +205,7 @@ export interface ApiClient {
   // Channels (SPEC › Channels): one number channel + optional bulk service.
   listChannels(): Promise<Channel[]>;
   getChannel(id: string): Promise<Channel>;
-  listAvailableNumbers(): Promise<string[]>;
+  listAvailableNumbers(input?: { type?: ChannelProviderType; accountSid?: string; authToken?: string; apiKey?: string }): Promise<string[]>;
   connectChannel(input: {
     type: ChannelProviderType;
     accountSid?: string;

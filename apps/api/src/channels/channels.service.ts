@@ -245,6 +245,23 @@ export class ChannelsService {
     await this.audit.write(session.workspaceId, session.id, "channel", `Alphanumeric sender set on ${channel.name}.`);
   }
 
+  /** Numbers on the account whose credentials were pasted in the form. */
+  async listAvailableNumbersWith(
+    session: SessionLike,
+    type: ChannelProviderType,
+    credentials: { accountSid?: string; authToken?: string; apiKey?: string },
+  ): Promise<string[]> {
+    this.requireManager(session.role);
+    const provisioning = this.registry.provisioning(type);
+    if (!provisioning) throw new Error(`Provider ${type} is not available yet`);
+    const creds: Record<string, string> = {};
+    if (credentials.accountSid) creds.accountSid = credentials.accountSid;
+    if (credentials.authToken) creds.authToken = credentials.authToken;
+    if (credentials.apiKey) creds.apiKey = credentials.apiKey;
+    const numbers = await provisioning.listNumbers(creds);
+    return numbers.map((n) => n.phone);
+  }
+
   async listAvailableNumbers(session: SessionLike, type: ChannelProviderType): Promise<string[]> {
     this.requireManager(session.role);
     const provisioning = this.registry.provisioning(type);
