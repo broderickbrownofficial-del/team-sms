@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Paperclip, Search, Smile, X } from "lucide-react";
 import type { Contact, Message } from "@sms/shared";
@@ -161,7 +163,7 @@ export function ComposeView() {
               From: <span className="font-mono text-charcoal">{workspace?.number || "no number connected yet"}</span>
               <span className="text-text-muted"> · {workspace?.name}</span>
               {!workspace?.number ? (
-                <a href="/channels" className="float-right text-blue-strong hover:underline">Connect a number first →</a>
+                <Link href="/channels" prefetch={false} className="float-right text-blue-strong hover:underline">Connect a number first →</Link>
               ) : null}
             </div>
             <div className="flex flex-col gap-3 p-4">
